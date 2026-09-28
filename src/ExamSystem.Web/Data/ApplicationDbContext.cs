@@ -86,6 +86,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         // Answers), and these two are Restrict instead.
         builder.Entity<Answer>(entity =>
         {
+            // One answer per question per attempt. Autosave upserts, and this index guarantees
+            // that two racing requests can never leave a student with duplicate rows.
+            entity.HasIndex(ans => new { ans.AttemptId, ans.QuestionId }).IsUnique();
             entity.HasOne(ans => ans.Question)
                   .WithMany()
                   .HasForeignKey(ans => ans.QuestionId)

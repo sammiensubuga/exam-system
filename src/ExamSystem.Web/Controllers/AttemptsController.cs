@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ExamSystem.Web.Data;
 using ExamSystem.Web.Models;
+using ExamSystem.Web.Services;
 
 namespace ExamSystem.Web.Controllers;
 
@@ -42,12 +43,10 @@ public class AttemptsController(
             return View(model);
         }
 
-        // Redirect instead of returning the view, so refreshing the next page never re-posts the code.
         return RedirectToAction(nameof(Ready), new { code = lookup.Exam!.AccessCode });
     }
 
     // GET: /Attempts/Ready?code=PROG101
-    // Shows what the exam is. Nothing is started and no timer runs on this page.
     public async Task<IActionResult> Ready(string? code)
     {
         var lookup = await LookupAsync(code ?? "");
@@ -81,13 +80,11 @@ public class AttemptsController(
     }
 
     // POST: /Attempts/Start
-    // This is the only place an Attempt is created, and therefore the only place the clock starts.
+    // The only place an Attempt is created, so the only place the clock starts.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Start(string? code)
     {
-        // Everything is checked again here. The Ready page proves nothing, because anyone can post
-        // to this action directly.
         var lookup = await LookupAsync(code ?? "");
 
         if (lookup.ExistingAttempt != null)
@@ -104,14 +101,13 @@ public class AttemptsController(
         var exam = lookup.Exam!;
         var studentId = userManager.GetUserId(User)!;
 
-        // The server decides both timestamps. The browser sends neither.
         var now = DateTime.Now;
         var attempt = new Attempt
         {
             ExamId = exam.Id,
             StudentId = studentId,
             StartedAt = now,
-            DeadlineAt = now.AddMinutes(exam.DurationMinutes),
+            DeadlineAt = AttemptClock.ComputeDeadline(now, exam.DurationMinutes),
             Status = AttemptStatus.InProgress
         };
 
@@ -123,7 +119,6 @@ public class AttemptsController(
         }
         catch (DbUpdateException ex) when (IsDuplicateAttempt(ex))
         {
-            // A double-click or a second tab won the race. Resume theirs instead of failing.
             db.ChangeTracker.Clear();
             var existing = await db.Attempts.FirstAsync(a => a.ExamId == exam.Id && a.StudentId == studentId);
             return RedirectToAction(nameof(Take), new { id = existing.Id });
@@ -133,35 +128,201 @@ public class AttemptsController(
     }
 
     // GET: /Attempts/Take/7
-    // Placeholder. Steps 6 and 7 replace this with the real exam page.
+    // Placeholder. Step 7 replaces this with the real exam page.
     public async Task<IActionResult> Take(int id)
     {
-        var studentId = userManager.GetUserId(User)!;
-
-        // A student can only ever load their own attempt. Any other id is a 404.
-        var attempt = await db.Attempts
-            .Include(a => a.Exam)
-            .FirstOrDefaultAsync(a => a.Id == id && a.StudentId == studentId);
-
+        var attempt = await GetOwnAttemptAsync(id, includeExam: true);
         if (attempt == null)
         {
             return NotFound();
         }
 
-        // The entity is not passed to the view. It carries TotalScore and ReviewNote,
-        // and a student's browser should only ever get what the page actually shows.
+        // Loading the page counts as touching the attempt, so an overdue one is closed right here.
+        var now = DateTime.Now;
+        await CloseIfOverdueAsync(attempt, now);
+
+        // The entity itself is not passed to the view. It carries TotalScore and ReviewNote.
         ViewData["ExamTitle"] = attempt.Exam!.Title;
         ViewData["StartedAt"] = attempt.StartedAt;
         ViewData["DeadlineAt"] = attempt.DeadlineAt;
         ViewData["Status"] = attempt.Status.ToString();
         ViewData["SecondsLeft"] = attempt.Status == AttemptStatus.InProgress
-            ? Math.Max(0, (int)(attempt.DeadlineAt - DateTime.Now).TotalSeconds)
+            ? AttemptClock.SecondsRemaining(attempt.DeadlineAt, now)
             : 0;
 
         return View();
     }
 
-    // ---- Lookup and rules ----
+    // POST: /Attempts/Save
+    // Stores ONE answer. The browser sends what the student chose. The server decides whether
+    // it is accepted. Nothing here is graded, and the response never says whether an answer was right.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Save(int attemptId, int questionId, int? selectedOptionId, string? textAnswer)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        var now = DateTime.Now;
+        await CloseIfOverdueAsync(attempt, now);
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return Conflict(new
+            {
+                saved = false,
+                status = attempt.Status.ToString(),
+                message = "This attempt has ended, so the answer was not saved."
+            });
+        }
+
+        // The question must belong to THIS attempt's exam. A tampered questionId from another exam is rejected.
+        var question = await db.Questions
+            .Include(q => q.Options)
+            .FirstOrDefaultAsync(q => q.Id == questionId && q.ExamId == attempt.ExamId);
+
+        if (question == null)
+        {
+            return BadRequest(new { saved = false, message = "That question is not part of this exam." });
+        }
+
+        int? optionId = null;
+        string? text = null;
+
+        if (question.Type == QuestionType.ShortAnswer)
+        {
+            if (selectedOptionId != null)
+            {
+                return BadRequest(new { saved = false, message = "This question takes a typed answer." });
+            }
+
+            text = textAnswer?.Trim();
+            if (text != null && text.Length > 4000)
+            {
+                return BadRequest(new { saved = false, message = "The answer is too long." });
+            }
+
+            if (string.IsNullOrEmpty(text))
+            {
+                text = null;
+            }
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(textAnswer))
+            {
+                return BadRequest(new { saved = false, message = "This question takes a selected option." });
+            }
+
+            // The option must belong to THIS question. null is allowed and means "clear my answer".
+            if (selectedOptionId != null && !question.Options.Any(o => o.Id == selectedOptionId))
+            {
+                return BadRequest(new { saved = false, message = "That option does not belong to this question." });
+            }
+
+            optionId = selectedOptionId;
+        }
+
+        var answer = await db.Answers.FirstOrDefaultAsync(a => a.AttemptId == attempt.Id && a.QuestionId == question.Id);
+        if (answer == null)
+        {
+            answer = new Answer { AttemptId = attempt.Id, QuestionId = question.Id };
+            db.Answers.Add(answer);
+        }
+
+        answer.SelectedOptionId = optionId;
+        answer.TextAnswer = text;
+        answer.SavedAt = now;
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsDuplicateAnswer(ex))
+        {
+            // Two autosaves raced and the unique index stopped the second insert. Update the winner's row.
+            db.ChangeTracker.Clear();
+            var existing = await db.Answers.FirstAsync(a => a.AttemptId == attemptId && a.QuestionId == questionId);
+            existing.SelectedOptionId = optionId;
+            existing.TextAnswer = text;
+            existing.SavedAt = now;
+            await db.SaveChangesAsync();
+        }
+
+        return Json(new
+        {
+            saved = true,
+            secondsLeft = AttemptClock.SecondsRemaining(attempt.DeadlineAt, now)
+        });
+    }
+
+    // POST: /Attempts/Submit
+    // Ends the attempt. Safe to call twice. Grading is hooked in here in step 8.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Submit(int attemptId)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        var now = DateTime.Now;
+
+        if (attempt.Status == AttemptStatus.InProgress)
+        {
+            if (AttemptClock.IsExpired(attempt.DeadlineAt, now))
+            {
+                // Arrived at or after the deadline. The recorded finish time is the deadline itself.
+                attempt.Status = AttemptStatus.TimedOut;
+                attempt.SubmittedAt = attempt.DeadlineAt;
+            }
+            else
+            {
+                attempt.Status = AttemptStatus.Submitted;
+                attempt.SubmittedAt = now;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        return RedirectToAction(nameof(Take), new { id = attempt.Id });
+    }
+
+    // ---- Helpers ----
+
+    // A student can only ever load their own attempt. Any other id looks like it doesn't exist.
+    private async Task<Attempt?> GetOwnAttemptAsync(int id, bool includeExam = false)
+    {
+        var studentId = userManager.GetUserId(User)!;
+
+        IQueryable<Attempt> query = db.Attempts;
+        if (includeExam)
+        {
+            query = query.Include(a => a.Exam);
+        }
+
+        return await query.FirstOrDefaultAsync(a => a.Id == id && a.StudentId == studentId);
+    }
+
+    // Closes an attempt whose deadline plus grace has passed. Runs on every request that touches an attempt,
+    // so no background job is needed for correctness.
+    private async Task<bool> CloseIfOverdueAsync(Attempt attempt, DateTime now)
+    {
+        if (attempt.Status != AttemptStatus.InProgress || AttemptClock.CanAcceptSave(attempt.DeadlineAt, now))
+        {
+            return false;
+        }
+
+        attempt.Status = AttemptStatus.TimedOut;
+        attempt.SubmittedAt = attempt.DeadlineAt;
+        await db.SaveChangesAsync();
+        return true;
+    }
 
     private sealed record Lookup(Exam? Exam, Attempt? ExistingAttempt, string? Problem);
 
@@ -169,16 +330,13 @@ public class AttemptsController(
     {
         code = code.Trim();
 
-        // A draft exam gets the same answer as a code that doesn't exist,
-        // so students can't discover unpublished exams by guessing.
+        // A draft exam gets the same answer as a code that doesn't exist.
         var exam = await db.Exams.FirstOrDefaultAsync(e => e.AccessCode == code && e.IsPublished);
         if (exam == null)
         {
             return new Lookup(null, null, "No exam found for that code. Check it and try again.");
         }
 
-        // A student who already started can always get back to their attempt.
-        // Their deadline governs it from here, not the exam's end time.
         var studentId = userManager.GetUserId(User)!;
         var existing = await db.Attempts.FirstOrDefaultAsync(a => a.ExamId == exam.Id && a.StudentId == studentId);
         if (existing != null)
@@ -205,4 +363,9 @@ public class AttemptsController(
         ex.InnerException is Microsoft.Data.SqlClient.SqlException sql
         && sql.Number is 2601 or 2627
         && sql.Message.Contains("IX_Attempts_ExamId_StudentId");
+
+    private static bool IsDuplicateAnswer(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException sql
+        && sql.Number is 2601 or 2627
+        && sql.Message.Contains("IX_Answers_AttemptId_QuestionId");
 }
