@@ -15,6 +15,16 @@
             <a asp-controller="Exams" asp-action="Create" class="btn btn-primary">Create Exam</a>
         </div>
 
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success">@success</div>
+        }
+
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
         @if (!Model.Any())
         {
             <div class="empty-state">
@@ -55,8 +65,25 @@
                                     }
                                 </td>
                                 <td class="text-end">
-                                    <a asp-controller="Exams" asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Edit</a>
-                                    <a asp-controller="Exams" asp-action="Delete" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                                    <div class="row-actions">
+                                        <a asp-controller="Questions" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-primary">Questions</a>
+
+                                        @if (exam.IsPublished)
+                                        {
+                                            <form asp-controller="Exams" asp-action="Unpublish" asp-route-id="@exam.Id" method="post">
+                                                <button type="submit" class="btn btn-sm btn-outline-light">Unpublish</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <form asp-controller="Exams" asp-action="Publish" asp-route-id="@exam.Id" method="post">
+                                                <button type="submit" class="btn btn-sm btn-outline-success">Publish</button>
+                                            </form>
+                                        }
+
+                                        <a asp-controller="Exams" asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Edit</a>
+                                        <a asp-controller="Exams" asp-action="Delete" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                                    </div>
                                 </td>
                             </tr>
                         }

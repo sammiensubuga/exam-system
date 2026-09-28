@@ -16,7 +16,7 @@
         </div>
 
         <div class="form-card">
-            <form asp-controller="Exams" asp-action="Create" method="post">
+            <form asp-controller="Exams" asp-action="Create" method="post" enctype="multipart/form-data">
                 <div asp-validation-summary="ModelOnly" class="text-danger mb-4"></div>
 
                 <div class="form-section">
@@ -64,6 +64,17 @@
                             <input asp-for="EndsAt" type="datetime-local" asp-format="{0:yyyy-MM-dd'T'HH:mm}" class="form-control" />
                             <span asp-validation-for="EndsAt" class="text-danger"></span>
                         </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="section-title">Question Paper</h3>
+
+                    <div class="form-group">
+                        <label asp-for="Paper" class="form-label"></label>
+                        <input asp-for="Paper" class="form-control" accept="application/pdf,.pdf" />
+                        <span asp-validation-for="Paper" class="text-danger"></span>
+                        <div class="form-text">Optional. PDF only, up to 10 MB. Students see it beside the answer boxes during the exam.</div>
                     </div>
                 </div>
 

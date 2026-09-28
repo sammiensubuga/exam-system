@@ -16,7 +16,7 @@
         </div>
 
         <div class="form-card">
-            <form asp-controller="Exams" asp-action="Edit" asp-route-id="@Model.Id" method="post">
+            <form asp-controller="Exams" asp-action="Edit" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data">
                 <input type="hidden" asp-for="Id" />
                 <div asp-validation-summary="ModelOnly" class="text-danger mb-4"></div>
 
@@ -65,6 +65,30 @@
                             <input asp-for="EndsAt" type="datetime-local" asp-format="{0:yyyy-MM-dd'T'HH:mm}" class="form-control" />
                             <span asp-validation-for="EndsAt" class="text-danger"></span>
                         </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="section-title">Question Paper</h3>
+
+                    @if (!string.IsNullOrEmpty(Model.PaperFileName))
+                    {
+                        <div class="current-paper mb-3">
+                            <span class="current-paper-label">Current paper</span>
+                            <a asp-controller="Exams" asp-action="Paper" asp-route-id="@Model.Id" target="_blank" rel="noopener">@Model.PaperFileName</a>
+                        </div>
+
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" asp-for="RemovePaper" type="checkbox" />
+                            <label class="form-check-label" asp-for="RemovePaper">Remove the current paper</label>
+                        </div>
+                    }
+
+                    <div class="form-group">
+                        <label asp-for="Paper" class="form-label">@(string.IsNullOrEmpty(Model.PaperFileName) ? "Question paper (PDF)" : "Replace with a new PDF")</label>
+                        <input asp-for="Paper" class="form-control" accept="application/pdf,.pdf" />
+                        <span asp-validation-for="Paper" class="text-danger"></span>
+                        <div class="form-text">Optional. PDF only, up to 10 MB. Choosing a file replaces the current paper.</div>
                     </div>
                 </div>
 

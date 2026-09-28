@@ -1,0 +1,127 @@
+﻿@model ExamSystem.Web.Models.QuestionViewModel
+
+@{
+    var isEdit = Model.Id != 0;
+    ViewData["Title"] = isEdit ? "Edit Question" : "Add Question";
+    var examTitle = ViewData["ExamTitle"] as string ?? "";
+
+    // The form always shows four option boxes, even if fewer were saved.
+    while (Model.OptionTexts.Count < 4)
+    {
+        Model.OptionTexts.Add("");
+    }
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>@(isEdit ? "Edit Question" : "Add Question")</h1>
+                <p class="page-subtitle">@examTitle</p>
+            </div>
+            <a asp-controller="Questions" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light btn-sm">&larr; Back to Questions</a>
+        </div>
+
+        <div class="form-card">
+            <form asp-controller="Questions" asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@(isEdit ? Model.Id.ToString() : null)" method="post">
+                <input type="hidden" asp-for="Id" />
+                <input type="hidden" asp-for="ExamId" />
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-4"></div>
+
+                <div class="form-section">
+                    <h3 class="section-title">Question</h3>
+
+                    <div class="row g-4 mb-4">
+                        <div class="col-md-6">
+                            <label asp-for="Type" class="form-label"></label>
+                            <select asp-for="Type" class="form-select">
+                                <option value="MultipleChoice">Multiple choice</option>
+                                <option value="TrueFalse">True / False</option>
+                                <option value="ShortAnswer">Short answer</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label asp-for="Points" class="form-label"></label>
+                            <input asp-for="Points" type="number" class="form-control" />
+                            <span asp-validation-for="Points" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-3">
+                            <label asp-for="Order" class="form-label"></label>
+                            <input asp-for="Order" type="number" class="form-control" />
+                            <span asp-validation-for="Order" class="text-danger"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="Text" class="form-label"></label>
+                        <textarea asp-for="Text" class="form-control" rows="3" placeholder="Type the question students will see..."></textarea>
+                        <span asp-validation-for="Text" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <div class="form-section" id="section-mc">
+                    <h3 class="section-title">Options</h3>
+                    <p class="form-text mb-3">Fill in two to four options, then select the radio button beside the correct one. Blank options are ignored.</p>
+
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        <div class="option-row">
+                            <input type="radio" class="form-check-input" name="CorrectIndex" value="@i" @(Model.CorrectIndex == i ? "checked" : "") title="Mark as correct" />
+                            <input type="text" class="form-control" name="OptionTexts[@i]" value="@Model.OptionTexts[i]" placeholder="Option @(i + 1)" maxlength="1000" />
+                        </div>
+                    }
+                    <span asp-validation-for="OptionTexts" class="text-danger d-block"></span>
+                    <span asp-validation-for="CorrectIndex" class="text-danger d-block"></span>
+                </div>
+
+                <div class="form-section" id="section-tf" hidden>
+                    <h3 class="section-title">Correct answer</h3>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="TrueFalseAnswer" id="tfTrue" value="true" @(Model.TrueFalseAnswer ? "checked" : "") />
+                        <label class="form-check-label" for="tfTrue">True</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="TrueFalseAnswer" id="tfFalse" value="false" @(Model.TrueFalseAnswer ? "" : "checked") />
+                        <label class="form-check-label" for="tfFalse">False</label>
+                    </div>
+                </div>
+
+                <div class="form-section" id="section-sa" hidden>
+                    <h3 class="section-title">Short answer</h3>
+                    <p class="form-text mb-0">Students type their own answer. There are no options, and you grade it manually.</p>
+                </div>
+
+                <div class="form-actions">
+                    <a asp-controller="Questions" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light">Cancel</a>
+                    <button type="submit" class="btn btn-primary">@(isEdit ? "Save Changes" : "Add Question")</button>
+                </div>
+            </form>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+    <script>
+        (function () {
+            var typeEl = document.getElementById('Type');
+            var mc = document.getElementById('section-mc');
+            var tf = document.getElementById('section-tf');
+            var sa = document.getElementById('section-sa');
+
+            function update() {
+                var t = typeEl.value;
+                mc.hidden = t !== 'MultipleChoice';
+                tf.hidden = t !== 'TrueFalse';
+                sa.hidden = t !== 'ShortAnswer';
+            }
+
+            typeEl.addEventListener('change', update);
+            update();
+        })();
+    </script>
+}

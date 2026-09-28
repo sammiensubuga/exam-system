@@ -11,8 +11,16 @@ namespace ExamSystem.Web.Controllers;
 [Authorize(Roles = "Teacher")]
 public class ExamsController(
     ApplicationDbContext db,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWebHostEnvironment env) : Controller
 {
+    private const long MaxPaperBytes = 10 * 1024 * 1024;      // 10 MB per paper
+    private const long MaxRequestBytes = 12 * 1024 * 1024;    // a little headroom for the rest of the form
+
+    // Papers live OUTSIDE wwwroot, so nobody can fetch them by URL.
+    // They are only ever served through the Paper action below.
+    private string PaperRoot => Path.Combine(env.ContentRootPath, "App_Data", "papers");
+
     // GET: /Exams
     public async Task<IActionResult> Index()
     {
@@ -35,9 +43,16 @@ public class ExamsController(
     // POST: /Exams/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxRequestBytes)]
     public async Task<IActionResult> Create(ExamViewModel model)
     {
         ValidateDates(model);
+
+        var paperError = await ValidatePaperAsync(model.Paper);
+        if (paperError != null)
+        {
+            ModelState.AddModelError(nameof(model.Paper), paperError);
+        }
 
         if (!ModelState.IsValid)
         {
@@ -61,16 +76,30 @@ public class ExamsController(
             ResultsReleased = false
         };
 
+        string? savedPaper = null;
+        if (model.Paper is { Length: > 0 })
+        {
+            savedPaper = await SavePaperAsync(model.Paper);
+            exam.PaperPath = savedPaper;
+            exam.PaperFileName = CleanFileName(model.Paper.FileName);
+        }
+
         db.Exams.Add(exam);
 
         try
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException) when (IsUniqueAccessCodeViolation())
+        catch (DbUpdateException ex) when (IsAccessCodeViolation(ex))
         {
+            DeletePaperFile(savedPaper);
             ModelState.AddModelError(nameof(model.AccessCode), "That access code is already in use. Choose a different one.");
             return View(model);
+        }
+        catch
+        {
+            DeletePaperFile(savedPaper); // don't leave an orphaned file behind
+            throw;
         }
 
         return RedirectToAction(nameof(Index));
@@ -95,7 +124,8 @@ public class ExamsController(
             StartsAt = exam.StartsAt,
             EndsAt = exam.EndsAt,
             ProctoringEnabled = exam.ProctoringEnabled,
-            SeverityThreshold = exam.SeverityThreshold
+            SeverityThreshold = exam.SeverityThreshold,
+            PaperFileName = exam.PaperFileName
         };
 
         return View(model);
@@ -104,6 +134,7 @@ public class ExamsController(
     // POST: /Exams/Edit/5
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxRequestBytes)]
     public async Task<IActionResult> Edit(int id, ExamViewModel model)
     {
         if (id != model.Id)
@@ -111,17 +142,26 @@ public class ExamsController(
             return BadRequest();
         }
 
-        ValidateDates(model);
-
-        if (!ModelState.IsValid)
-        {
-            return View(model);
-        }
-
         var exam = await GetOwnedExamAsync(id);
         if (exam == null)
         {
             return NotFound();
+        }
+
+        // Display-only: always taken from the database, never from the posted form.
+        model.PaperFileName = exam.PaperFileName;
+
+        ValidateDates(model);
+
+        var paperError = await ValidatePaperAsync(model.Paper);
+        if (paperError != null)
+        {
+            ModelState.AddModelError(nameof(model.Paper), paperError);
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return View(model);
         }
 
         exam.Title = model.Title;
@@ -133,14 +173,41 @@ public class ExamsController(
         exam.ProctoringEnabled = model.ProctoringEnabled;
         exam.SeverityThreshold = model.SeverityThreshold;
 
+        var oldPaper = exam.PaperPath;
+        string? newPaper = null;
+
+        if (model.Paper is { Length: > 0 })
+        {
+            newPaper = await SavePaperAsync(model.Paper);
+            exam.PaperPath = newPaper;
+            exam.PaperFileName = CleanFileName(model.Paper.FileName);
+        }
+        else if (model.RemovePaper)
+        {
+            exam.PaperPath = null;
+            exam.PaperFileName = null;
+        }
+
         try
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException) when (IsUniqueAccessCodeViolation())
+        catch (DbUpdateException ex) when (IsAccessCodeViolation(ex))
         {
+            DeletePaperFile(newPaper);
             ModelState.AddModelError(nameof(model.AccessCode), "That access code is already in use. Choose a different one.");
             return View(model);
+        }
+        catch
+        {
+            DeletePaperFile(newPaper);
+            throw;
+        }
+
+        // The database now points at the new state, so the old file can go.
+        if (oldPaper != null && oldPaper != exam.PaperPath)
+        {
+            DeletePaperFile(oldPaper);
         }
 
         return RedirectToAction(nameof(Index));
@@ -169,20 +236,101 @@ public class ExamsController(
             return NotFound();
         }
 
+        var paper = exam.PaperPath;
+
         db.Exams.Remove(exam);
         await db.SaveChangesAsync();
+
+        DeletePaperFile(paper);
 
         return RedirectToAction(nameof(Index));
     }
 
-    // Loads an exam only if it belongs to the current teacher — the core ownership check.
-    // Used by every action below Index, so a teacher can never view/edit/delete someone else's exam
-    // by guessing or tampering with the id in the URL.
+    // POST: /Exams/Publish/5
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Publish(int id)
+    {
+        var exam = await GetOwnedExamAsync(id);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        if (!await db.Questions.AnyAsync(q => q.ExamId == id))
+        {
+            TempData["Error"] = "Add at least one question before publishing this exam.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (exam.EndsAt <= DateTime.Now)
+        {
+            TempData["Error"] = "This exam's window has already ended. Edit the dates before publishing.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        exam.IsPublished = true;
+        await db.SaveChangesAsync();
+
+        TempData["Success"] = $"\"{exam.Title}\" is published. Students can enter it with the code {exam.AccessCode}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: /Exams/Unpublish/5
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Unpublish(int id)
+    {
+        var exam = await GetOwnedExamAsync(id);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        // Pulling an exam after students have started would strand their attempts.
+        if (await db.Attempts.AnyAsync(a => a.ExamId == id))
+        {
+            TempData["Error"] = "Students have already started this exam, so it can't be unpublished.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        exam.IsPublished = false;
+        await db.SaveChangesAsync();
+
+        TempData["Success"] = $"\"{exam.Title}\" is back to draft.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // GET: /Exams/Paper/5  (teacher's own paper only; students get their own action in step 5)
+    public async Task<IActionResult> Paper(int id)
+    {
+        var exam = await GetOwnedExamAsync(id);
+        if (exam?.PaperPath == null)
+        {
+            return NotFound();
+        }
+
+        var fullPath = Path.Combine(PaperRoot, Path.GetFileName(exam.PaperPath));
+        if (!System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(fullPath, "application/pdf");
+    }
+
+    // ---- Ownership ----
+
+    // Loads an exam only if it belongs to the current teacher. Every action that touches
+    // a specific exam goes through this, so changing the id in the URL gets a 404.
     private async Task<Exam?> GetOwnedExamAsync(int id)
     {
         var teacherId = userManager.GetUserId(User)!;
         return await db.Exams.FirstOrDefaultAsync(e => e.Id == id && e.TeacherId == teacherId);
     }
+
+    // ---- Validation ----
 
     private void ValidateDates(ExamViewModel model)
     {
@@ -196,8 +344,89 @@ public class ExamsController(
         }
     }
 
-    // A rough check that a save failure was specifically the unique AccessCode index,
-    // not some other database error — good enough for this project, not bulletproof
-    // (a production app would inspect the SQL error number directly).
-    private static bool IsUniqueAccessCodeViolation() => true;
+    // Checks the file itself, not just its name: a renamed .exe would pass an extension check.
+    private static async Task<string?> ValidatePaperAsync(IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return null; // the paper is optional
+        }
+
+        if (file.Length > MaxPaperBytes)
+        {
+            return "The paper must be 10 MB or smaller.";
+        }
+
+        if (!string.Equals(Path.GetExtension(file.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Only PDF files are accepted.";
+        }
+
+        // Every real PDF starts with the bytes "%PDF-".
+        var header = new byte[5];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+
+        var isPdf = read == 5
+            && header[0] == 0x25 && header[1] == 0x50 && header[2] == 0x44
+            && header[3] == 0x46 && header[4] == 0x2D;
+
+        return isPdf ? null : "That file isn't a valid PDF.";
+    }
+
+    // Only the access-code index counts as a "code already in use" error.
+    // Any other database failure is rethrown instead of being shown as a wrong message.
+    private static bool IsAccessCodeViolation(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException sql
+        && sql.Number is 2601 or 2627
+        && sql.Message.Contains("IX_Exams_AccessCode");
+
+    // ---- File handling ----
+
+    // The stored name is a fresh GUID. The teacher's file name is never used on disk,
+    // which rules out path tricks like "..\..\something".
+    private async Task<string> SavePaperAsync(IFormFile file)
+    {
+        Directory.CreateDirectory(PaperRoot);
+
+        var storedName = Guid.NewGuid().ToString("N") + ".pdf";
+        var fullPath = Path.Combine(PaperRoot, storedName);
+
+        await using var target = System.IO.File.Create(fullPath);
+        await file.CopyToAsync(target);
+
+        return storedName;
+    }
+
+    private void DeletePaperFile(string? storedName)
+    {
+        if (string.IsNullOrEmpty(storedName))
+        {
+            return;
+        }
+
+        try
+        {
+            var fullPath = Path.Combine(PaperRoot, Path.GetFileName(storedName));
+            if (System.IO.File.Exists(fullPath))
+            {
+                System.IO.File.Delete(fullPath);
+            }
+        }
+        catch (IOException)
+        {
+            // A leftover file is harmless. Failing the whole request over it would be worse.
+        }
+    }
+
+    // Display name only. Trimmed to fit the 200-character column.
+    private static string CleanFileName(string original)
+    {
+        var name = Path.GetFileNameWithoutExtension(Path.GetFileName(original));
+        if (name.Length > 190)
+        {
+            name = name[..190];
+        }
+        return name + ".pdf";
+    }
 }

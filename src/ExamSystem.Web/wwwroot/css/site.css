@@ -571,3 +571,134 @@ main:has(> .auth-wrapper) {
         color: var(--color-text-muted);
         line-height: 1.65;
     }
+
+/* ---- Question list ---- */
+.question-card {
+    background-color: #ffffff;
+    border: 1px solid #eceef1;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.question-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
+}
+
+.question-number {
+    font-weight: 700;
+    color: var(--color-primary);
+    margin-right: 0.75rem;
+}
+
+.question-type {
+    background-color: #f3f4f6;
+    color: #4b5563;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-right: 0.5rem;
+}
+
+.question-points {
+    color: #6b7280;
+    font-size: 0.85rem;
+}
+
+.question-text {
+    color: #1f2937;
+    font-size: 1.05rem;
+    margin-bottom: 0.75rem;
+}
+
+.question-note {
+    color: #6b7280;
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+.option-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+    .option-list li {
+        padding: 0.5rem 0.85rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        margin-bottom: 0.4rem;
+        color: #374151;
+    }
+
+        .option-list li.option-correct {
+            background-color: #f0fdf4;
+            border-color: #86efac;
+            color: #166534;
+        }
+
+.option-tag {
+    float: right;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+/* ---- Exam list row buttons ---- */
+.row-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+}
+
+.exam-table .btn {
+    padding: 0.35rem 0.8rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.exam-table td:last-child {
+    white-space: nowrap;
+    width: 1%;
+}
+
+/* ---- Question form ---- */
+.option-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.6rem;
+}
+
+    .option-row .form-check-input {
+        flex-shrink: 0;
+        width: 1.15rem;
+        height: 1.15rem;
+        margin-top: 0;
+    }
+
+/* ---- Current paper (Edit exam) ---- */
+.current-paper {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background-color: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 8px;
+}
+
+.current-paper-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280;
+}

@@ -41,4 +41,17 @@ public class ExamViewModel
     [Range(0, 1000)]
     [Display(Name = "Severity threshold before auto-submit")]
     public int SeverityThreshold { get; set; } = 100;
+
+    // The uploaded question paper. Validated in the controller (PDF only, size-capped)
+    // before anything is written to disk.
+    [Display(Name = "Question paper (PDF)")]
+    public Microsoft.AspNetCore.Http.IFormFile? Paper { get; set; }
+
+    // Edit page only: tick to remove the existing paper without uploading a new one.
+    [Display(Name = "Remove current paper")]
+    public bool RemovePaper { get; set; }
+
+    // Shown on the Edit page so the teacher can see what's currently attached.
+    // Display-only, and the controller never reads it back from the form.
+    public string? PaperFileName { get; set; }
 }

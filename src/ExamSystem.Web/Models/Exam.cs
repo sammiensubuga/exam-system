@@ -39,6 +39,15 @@ public class Exam
     // Correct answers and scores stay hidden from students until this is true.
     public bool ResultsReleased { get; set; }
 
+    // Optional question paper (PDF). The file lives on disk outside wwwroot,
+    // so it can't be fetched by URL. Only the relative path and the original
+    // file name are stored here.
+    [MaxLength(300)]
+    public string? PaperPath { get; set; }
+
+    [MaxLength(200)]
+    public string? PaperFileName { get; set; }
+
     public ICollection<Question> Questions { get; set; } = new List<Question>();
     public ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
 }
