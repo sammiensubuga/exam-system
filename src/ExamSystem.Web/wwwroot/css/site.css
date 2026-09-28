@@ -702,3 +702,17 @@ main:has(> .auth-wrapper) {
     letter-spacing: 0.04em;
     color: #6b7280;
 }
+
+/* ---- Text colours inside white cards on light pages ---- */
+.form-card {
+    color: #1f2937;
+}
+
+    .form-card dt {
+        color: #6b7280;
+        font-weight: 600;
+    }
+
+    .form-card dd {
+        color: #1f2937;
+    }

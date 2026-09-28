@@ -1,0 +1,45 @@
+﻿@model ExamSystem.Web.Models.EnterCodeViewModel
+
+@{
+    ViewData["Title"] = "Enter Exam";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>Enter an exam</h1>
+                <p class="page-subtitle">Type the access code your teacher gave you.</p>
+            </div>
+        </div>
+
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <div class="form-card" style="max-width: 520px;">
+            <form asp-controller="Attempts" asp-action="Enter" method="post">
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                <div class="form-group mb-4">
+                    <label asp-for="Code" class="form-label"></label>
+                    <input asp-for="Code" class="form-control" placeholder="e.g., PROG101"
+                           autocomplete="off" autofocus
+                           style="font-size: 1.25rem; letter-spacing: 0.08em; text-transform: uppercase;" />
+                    <span asp-validation-for="Code" class="text-danger"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">Continue</button>
+            </form>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

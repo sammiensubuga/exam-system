@@ -1,0 +1,38 @@
+﻿@{
+    ViewData["Title"] = "Exam in progress";
+
+    var examTitle = (string)ViewData["ExamTitle"]!;
+    var startedAt = (DateTime)ViewData["StartedAt"]!;
+    var deadlineAt = (DateTime)ViewData["DeadlineAt"]!;
+    var status = (string)ViewData["Status"]!;
+    var secondsLeft = (int)ViewData["SecondsLeft"]!;
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>@examTitle</h1>
+                <p class="page-subtitle">Placeholder page. The real exam page replaces this in steps 6 and 7.</p>
+            </div>
+        </div>
+
+        <div class="form-card" style="max-width: 640px;">
+            <dl class="row mb-0">
+                <dt class="col-sm-5">Status</dt>
+                <dd class="col-sm-7">@status</dd>
+
+                <dt class="col-sm-5">Started at</dt>
+                <dd class="col-sm-7">@startedAt.ToString("MMM d, yyyy h:mm:ss tt")</dd>
+
+                <dt class="col-sm-5">Deadline</dt>
+                <dd class="col-sm-7">@deadlineAt.ToString("MMM d, yyyy h:mm:ss tt")</dd>
+
+                <dt class="col-sm-5">Time left when this page loaded</dt>
+                <dd class="col-sm-7">@(secondsLeft / 60) min @(secondsLeft % 60) sec</dd>
+            </dl>
+        </div>
+
+    </div>
+</div>

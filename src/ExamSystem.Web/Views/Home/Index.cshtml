@@ -1,60 +1,65 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Home";
 }
 
-<!-- Hero Section (Full width) -->
-<div class="hero-section">
+<section class="hero-section">
     <div class="hero-content">
         <span class="hero-eyebrow">Exam Integrity Platform</span>
         <h1 class="hero-title">Exams that stay honest.</h1>
         <p class="hero-lead">
-            Create, publish, and take exams with a server-side timer, automatic grading, and AI-assisted proctoring — built for integrity from the ground up.
+            Create, publish, and take exams with a server-side timer, automatic grading,
+            and AI-assisted proctoring, built for integrity from the ground up.
         </p>
 
         @if (User.Identity?.IsAuthenticated == true)
         {
-            <p class="hero-welcome">Welcome back, <strong>@User.Identity.Name</strong>.</p>
+            <p class="hero-welcome">Welcome back, <strong>@User.Identity!.Name</strong>.</p>
+
             <div class="hero-actions">
-                <a asp-controller="Exams" asp-action="Index" class="btn btn-primary btn-lg">Go to Dashboard</a>
+                @if (User.IsInRole("Teacher"))
+                {
+                    <a asp-controller="Exams" asp-action="Index" class="btn btn-primary btn-lg">Go to My Exams</a>
+                }
+                else if (User.IsInRole("Student"))
+                {
+                    <a asp-controller="Attempts" asp-action="Enter" class="btn btn-primary btn-lg">Enter an exam</a>
+                }
             </div>
         }
         else
         {
             <div class="hero-actions">
-                <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-lg">Get Started</a>
-                <a asp-controller="Home" asp-action="Privacy" class="btn btn-outline-light btn-lg">Learn More</a>
+                <a asp-controller="Account" asp-action="Register" class="btn btn-primary btn-lg">Get started</a>
+                <a asp-controller="Account" asp-action="Login" class="btn btn-outline-light btn-lg">Log in</a>
             </div>
         }
     </div>
-</div>
+</section>
 
-<!-- Features Section (Centered container) -->
-<div class="features-container">
+<section class="features-container">
     <div class="feature-grid">
-
         <div class="feature-card">
             <div class="feature-icon">
-                <i class="bi bi-clock-history"></i>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
             </div>
             <h3>Server-owned timing</h3>
-            <p>The exam clock, score, and auto-submit all live on the server — the browser only reports, never decides.</p>
+            <p>The exam clock, score, and auto-submit all live on the server. The browser only reports, never decides.</p>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">
-                <i class="bi bi-shield-check"></i>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
             </div>
             <h3>AI-assisted proctoring</h3>
-            <p>Real-time face detection flags tab switches, missing faces, and other integrity events during an attempt.</p>
+            <p>Real-time face detection flags missing faces, extra people, and other integrity events during an attempt.</p>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">
-                <i class="bi bi-check2-circle"></i>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
             </div>
             <h3>Auto-grading</h3>
             <p>Multiple-choice and true/false questions are graded instantly, with results released on the teacher's schedule.</p>
         </div>
-
     </div>
-</div>
+</section>

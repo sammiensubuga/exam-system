@@ -2,8 +2,35 @@
     ViewData["Title"] = "Access Denied";
 }
 
-<h1>Access Denied</h1>
+<div class="app-page">
+    <div class="app-page-inner">
 
-<p>You do not have permission to view this page.</p>
+        <div class="page-header">
+            <div>
+                <h1>Access denied</h1>
+                <p class="page-subtitle">Your account doesn't have permission to open that page.</p>
+            </div>
+        </div>
 
-<p><a asp-controller="Home" asp-action="Index">Return to home</a></p>
+        <div class="form-card" style="max-width: 520px;">
+            <p class="mb-4">
+                This area is limited to a different type of account. If you think that's a mistake,
+                check that you're signed in with the right one.
+            </p>
+
+            <div class="d-flex gap-2">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Return to home</a>
+
+                @if (User.IsInRole("Teacher"))
+                {
+                    <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light">My Exams</a>
+                }
+                else if (User.IsInRole("Student"))
+                {
+                    <a asp-controller="Attempts" asp-action="Enter" class="btn btn-outline-light">Enter an exam</a>
+                }
+            </div>
+        </div>
+
+    </div>
+</div>
