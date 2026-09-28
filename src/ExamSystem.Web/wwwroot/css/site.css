@@ -716,3 +716,93 @@ main:has(> .auth-wrapper) {
     .form-card dd {
         color: #1f2937;
     }
+
+
+/* ---- Take exam page ---- */
+.timer-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 0.6rem 1.1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+#timer-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280;
+}
+
+#timer-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #1f2937;
+}
+
+    #timer-value.timer-low {
+        color: #dc2626;
+    }
+
+.save-status {
+    min-height: 1.5rem;
+    font-size: 0.85rem;
+    color: #6b7280;
+    margin-bottom: 0.5rem;
+}
+
+    .save-status.save-ok {
+        color: #16a34a;
+    }
+
+    .save-status.save-err {
+        color: #dc2626;
+    }
+
+.answer-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    margin-bottom: 0.5rem;
+    color: #1f2937;
+    cursor: pointer;
+}
+
+    .answer-option:hover {
+        background-color: #f9fafb;
+    }
+
+    .answer-option input[type="radio"] {
+        flex-shrink: 0;
+        width: 1.1rem;
+        height: 1.1rem;
+        margin: 0;
+    }
+
+        .answer-option input[type="radio"]:disabled ~ span {
+            color: #9ca3af;
+        }
+
+.answer-input.form-control {
+    color: #1f2937;
+    background-color: #f9fafb;
+    border: 1px solid #e5e7eb;
+}
+
+    .answer-input.form-control:focus {
+        background-color: #ffffff;
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+
+.answer-option-list {
+    margin-top: 0.5rem;
+}

@@ -128,7 +128,6 @@ public class AttemptsController(
     }
 
     // GET: /Attempts/Take/7
-    // Placeholder. Step 7 replaces this with the real exam page.
     public async Task<IActionResult> Take(int id)
     {
         var attempt = await GetOwnAttemptAsync(id, includeExam: true);
@@ -141,16 +140,58 @@ public class AttemptsController(
         var now = DateTime.Now;
         await CloseIfOverdueAsync(attempt, now);
 
-        // The entity itself is not passed to the view. It carries TotalScore and ReviewNote.
-        ViewData["ExamTitle"] = attempt.Exam!.Title;
-        ViewData["StartedAt"] = attempt.StartedAt;
-        ViewData["DeadlineAt"] = attempt.DeadlineAt;
-        ViewData["Status"] = attempt.Status.ToString();
-        ViewData["SecondsLeft"] = attempt.Status == AttemptStatus.InProgress
-            ? AttemptClock.SecondsRemaining(attempt.DeadlineAt, now)
-            : 0;
+        var questions = await db.Questions
+            .Where(q => q.ExamId == attempt.ExamId)
+            .Include(q => q.Options)
+            .OrderBy(q => q.Order)
+            .ToListAsync();
 
-        return View();
+        // One query for every saved answer, instead of one query per question.
+        var savedAnswers = await db.Answers
+            .Where(a => a.AttemptId == attempt.Id)
+            .ToDictionaryAsync(a => a.QuestionId);
+
+        var questionViewModels = new List<TakeQuestionViewModel>();
+
+        foreach (var q in questions)
+        {
+            savedAnswers.TryGetValue(q.Id, out var savedAnswer);
+
+            var optionViewModels = new List<TakeOptionViewModel>();
+            foreach (var o in q.Options.OrderBy(o => o.Order))
+            {
+                // Only Id and Text cross into this list. IsCorrect stops here.
+                optionViewModels.Add(new TakeOptionViewModel { OptionId = o.Id, Text = o.Text });
+            }
+
+            questionViewModels.Add(new TakeQuestionViewModel
+            {
+                QuestionId = q.Id,
+                Order = q.Order,
+                Type = q.Type,
+                Text = q.Text,
+                Points = q.Points,
+                Options = optionViewModels,
+                SelectedOptionId = savedAnswer?.SelectedOptionId,
+                TextAnswer = savedAnswer?.TextAnswer
+            });
+        }
+
+        var model = new TakeExamViewModel
+        {
+            AttemptId = attempt.Id,
+            ExamTitle = attempt.Exam!.Title,
+            ExamDescription = attempt.Exam.Description,
+            HasPaper = attempt.Exam.PaperPath != null,
+            DeadlineAt = attempt.DeadlineAt,
+            Status = attempt.Status.ToString(),
+            SecondsLeft = attempt.Status == AttemptStatus.InProgress
+                ? AttemptClock.SecondsRemaining(attempt.DeadlineAt, now)
+                : 0,
+            Questions = questionViewModels
+        };
+
+        return View(model);
     }
 
     // POST: /Attempts/Save
