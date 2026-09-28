@@ -1,0 +1,48 @@
+﻿@model ExamSystem.Web.Models.Exam
+
+@{
+    ViewData["Title"] = "Delete Exam";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>Delete Exam</h1>
+                <p class="page-subtitle">Please confirm. This can't be undone.</p>
+            </div>
+            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to Exams</a>
+        </div>
+
+        <div class="form-card">
+            <p class="mb-4">You are about to permanently delete:</p>
+
+            <dl class="row mb-4">
+                <dt class="col-sm-3">Title</dt>
+                <dd class="col-sm-9">@Model.Title</dd>
+
+                <dt class="col-sm-3">Access code</dt>
+                <dd class="col-sm-9"><code>@Model.AccessCode</code></dd>
+
+                <dt class="col-sm-3">Starts</dt>
+                <dd class="col-sm-9">@Model.StartsAt.ToString("MMM d, yyyy h:mm tt")</dd>
+
+                <dt class="col-sm-3">Status</dt>
+                <dd class="col-sm-9">@(Model.IsPublished ? "Published" : "Draft")</dd>
+            </dl>
+
+            <div class="text-danger mb-4">
+                This also deletes every question and option in this exam, and every student attempt, answer, and proctoring record linked to it.
+            </div>
+
+            <form asp-controller="Exams" asp-action="Delete" asp-route-id="@Model.Id" method="post">
+                <div class="form-actions">
+                    <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light">Cancel</a>
+                    <button type="submit" class="btn btn-danger">Delete Exam</button>
+                </div>
+            </form>
+        </div>
+
+    </div>
+</div>

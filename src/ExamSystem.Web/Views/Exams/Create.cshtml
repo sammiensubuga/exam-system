@@ -7,22 +7,18 @@
 <div class="app-page">
     <div class="app-page-inner">
 
-        <!-- Page Header -->
         <div class="page-header">
             <div>
                 <h1>Create Exam</h1>
                 <p class="page-subtitle">Configure the details, schedule, and proctoring settings for your new exam.</p>
             </div>
-            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">
-                &larr; Back to Exams
-            </a>
+            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to Exams</a>
         </div>
 
         <div class="form-card">
             <form asp-controller="Exams" asp-action="Create" method="post">
                 <div asp-validation-summary="ModelOnly" class="text-danger mb-4"></div>
 
-                <!-- Section: Basic Information -->
                 <div class="form-section">
                     <h3 class="section-title">Basic Information</h3>
 
@@ -34,85 +30,67 @@
 
                     <div class="form-group mb-4">
                         <label asp-for="Description" class="form-label"></label>
-                        <textarea asp-for="Description" class="form-control" rows="3" placeholder="Provide instructions or a brief overview of the exam..."></textarea>
+                        <textarea asp-for="Description" class="form-control" rows="3" placeholder="Instructions or a short overview for students..."></textarea>
                         <span asp-validation-for="Description" class="text-danger"></span>
                     </div>
                 </div>
 
-                <!-- Section: Schedule & Access -->
                 <div class="form-section">
-                    <h3 class="section-title">Schedule & Access</h3>
+                    <h3 class="section-title">Schedule &amp; Access</h3>
 
                     <div class="row g-4">
                         <div class="col-md-6">
-                            <div class="form-group">
-                                <label asp-for="AccessCode" class="form-label"></label>
-                                <input asp-for="AccessCode" class="form-control" placeholder="e.g., MATH101" />
-                                <span asp-validation-for="AccessCode" class="text-danger"></span>
-                            </div>
+                            <label asp-for="AccessCode" class="form-label"></label>
+                            <input asp-for="AccessCode" class="form-control" placeholder="e.g., MATH101" />
+                            <span asp-validation-for="AccessCode" class="text-danger"></span>
+                            <div class="form-text">Students enter this code to open the exam.</div>
                         </div>
                         <div class="col-md-6">
-                            <div class="form-group">
-                                <label asp-for="DurationMinutes" class="form-label"></label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bi bi-clock"></i></span>
-                                    <input asp-for="DurationMinutes" type="number" class="form-control" placeholder="60" />
-                                </div>
-                                <span asp-validation-for="DurationMinutes" class="text-danger"></span>
-                            </div>
+                            <label asp-for="DurationMinutes" class="form-label"></label>
+                            <input asp-for="DurationMinutes" type="number" class="form-control" />
+                            <span asp-validation-for="DurationMinutes" class="text-danger"></span>
+                            <div class="form-text">Each student's timer starts when they begin.</div>
                         </div>
                     </div>
 
-                    <div class="row g-4 mt-2">
+                    <div class="row g-4 mt-1">
                         <div class="col-md-6">
-                            <div class="form-group">
-                                <label asp-for="StartsAt" class="form-label"></label>
-                                <input asp-for="StartsAt" type="datetime-local" class="form-control" />
-                                <span asp-validation-for="StartsAt" class="text-danger"></span>
-                            </div>
+                            <label asp-for="StartsAt" class="form-label"></label>
+                            <input asp-for="StartsAt" type="datetime-local" asp-format="{0:yyyy-MM-dd'T'HH:mm}" class="form-control" />
+                            <span asp-validation-for="StartsAt" class="text-danger"></span>
                         </div>
                         <div class="col-md-6">
-                            <div class="form-group">
-                                <label asp-for="EndsAt" class="form-label"></label>
-                                <input asp-for="EndsAt" type="datetime-local" class="form-control" />
-                                <span asp-validation-for="EndsAt" class="text-danger"></span>
-                            </div>
+                            <label asp-for="EndsAt" class="form-label"></label>
+                            <input asp-for="EndsAt" type="datetime-local" asp-format="{0:yyyy-MM-dd'T'HH:mm}" class="form-control" />
+                            <span asp-validation-for="EndsAt" class="text-danger"></span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Section: Proctoring & Security -->
                 <div class="form-section">
-                    <h3 class="section-title">Proctoring & Security</h3>
+                    <h3 class="section-title">Proctoring &amp; Security</h3>
 
                     <div class="form-check form-switch mb-4">
-                        <input class="form-check-input" asp-for="ProctoringEnabled" type="checkbox" role="switch" id="proctoringSwitch" />
-                        <label class="form-check-label" for="proctoringSwitch">
-                            Enable Proctoring
-                            <span class="form-text d-block">Monitor student activity and flag suspicious behavior.</span>
-                        </label>
+                        <input class="form-check-input" asp-for="ProctoringEnabled" type="checkbox" role="switch" />
+                        <label class="form-check-label" asp-for="ProctoringEnabled">Enable proctoring</label>
+                        <div class="form-text">Students are asked for consent, then monitored by webcam during the exam.</div>
                     </div>
 
-                    <div class="form-group mb-2">
+                    <div class="form-group">
                         <label asp-for="SeverityThreshold" class="form-label"></label>
-                        <div class="input-group" style="max-width: 250px;">
-                            <input asp-for="SeverityThreshold" type="number" class="form-control" />
-                            <span class="input-group-text">points</span>
-                        </div>
+                        <input asp-for="SeverityThreshold" type="number" class="form-control" style="max-width: 220px;" />
                         <span asp-validation-for="SeverityThreshold" class="text-danger"></span>
-                        <div class="form-text mt-1">The exam will automatically submit if the student's severity score exceeds this value.</div>
+                        <div class="form-text">The attempt is flagged for auto-submit once its severity points reach this number.</div>
                     </div>
                 </div>
 
-                <!-- Form Actions -->
                 <div class="form-actions">
                     <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light">Cancel</a>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-lg me-1"></i> Create Exam
-                    </button>
+                    <button type="submit" class="btn btn-primary">Create Exam</button>
                 </div>
             </form>
         </div>
+
     </div>
 </div>
 
@@ -120,4 +98,5 @@
     @{
         await Html.RenderPartialAsync("_ValidationScriptsPartial");
     }
+    <script src="~/js/exam-form.js" asp-append-version="true"></script>
 }

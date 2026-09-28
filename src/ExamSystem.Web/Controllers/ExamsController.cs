@@ -190,6 +190,10 @@ public class ExamsController(
         {
             ModelState.AddModelError(nameof(model.EndsAt), "End time must be after the start time.");
         }
+        else if ((model.EndsAt - model.StartsAt).TotalMinutes < model.DurationMinutes)
+        {
+            ModelState.AddModelError(nameof(model.EndsAt), "The window between start and end must be at least as long as the duration.");
+        }
     }
 
     // A rough check that a save failure was specifically the unique AccessCode index,

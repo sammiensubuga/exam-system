@@ -6,14 +6,21 @@
 
 <div class="app-page">
     <div class="app-page-inner">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h1 class="mb-0">My Exams</h1>
+
+        <div class="page-header">
+            <div>
+                <h1>My Exams</h1>
+                <p class="page-subtitle">Create and manage the exams you run.</p>
+            </div>
             <a asp-controller="Exams" asp-action="Create" class="btn btn-primary">Create Exam</a>
         </div>
 
         @if (!Model.Any())
         {
-            <p class="text-muted">You haven't created any exams yet.</p>
+            <div class="empty-state">
+                <p class="mb-3">You haven't created any exams yet.</p>
+                <a asp-controller="Exams" asp-action="Create" class="btn btn-primary">Create your first exam</a>
+            </div>
         }
         else
         {
@@ -35,7 +42,7 @@
                             <tr>
                                 <td>@exam.Title</td>
                                 <td><code>@exam.AccessCode</code></td>
-                                <td>@exam.StartsAt.ToString("g")</td>
+                                <td>@exam.StartsAt.ToString("MMM d, yyyy h:mm tt")</td>
                                 <td>@exam.DurationMinutes min</td>
                                 <td>
                                     @if (exam.IsPublished)
@@ -57,5 +64,6 @@
                 </table>
             </div>
         }
+
     </div>
 </div>
