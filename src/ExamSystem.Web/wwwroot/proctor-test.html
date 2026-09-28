@@ -1,0 +1,119 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Proctoring Spike Test</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #12141a;
+            color: #eceef2;
+            padding: 2rem;
+        }
+
+        #video-wrap {
+            position: relative;
+            width: 640px;
+            max-width: 100%;
+        }
+
+        video, canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 640px;
+            height: 480px;
+        }
+
+        #status {
+            margin-top: 1rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        #log {
+            margin-top: 1rem;
+            font-family: monospace;
+            font-size: 0.85rem;
+            background: #1a1d26;
+            border: 1px solid #2e3340;
+            border-radius: 8px;
+            padding: 1rem;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>Proctoring Spike Test</h1>
+    <div id="video-wrap">
+        <video id="video" width="640" height="480" autoplay muted></video>
+        <canvas id="overlay" width="640" height="480"></canvas>
+    </div>
+    <div id="status">Status: waiting for camera permission...</div>
+    <div id="log"></div>
+
+    <script src="/js/models/face-api.min.js"></script>
+    <script>
+var video = document.getElementById('video');
+var overlay = document.getElementById('overlay');
+var statusEl = document.getElementById('status');
+var logEl = document.getElementById('log');
+
+function log(message) {
+          var time = new Date().toLocaleTimeString();
+          logEl.innerHTML = '[' + time + '] ' + message + '<br>' + logEl.innerHTML;
+}
+
+function startCamera() {
+          return navigator.mediaDevices.getUserMedia({ video: true }).then(function(stream) {
+            video.srcObject = stream;
+            log('Camera permission granted, stream started.');
+            statusEl.textContent = 'Status: camera live, loading face detection model...';
+          }).catch(function(err) {
+            statusEl.textContent = 'Status: camera permission DENIED or unavailable.';
+            log('ERROR getting camera: ' + err.message);
+          });
+}
+
+function loadModel() {
+          return faceapi.nets.tinyFaceDetector.loadFromUri('/js/models').then(function() {
+            log('Face detection model loaded.');
+            statusEl.textContent = 'Status: model loaded, starting detection loop...';
+          });
+}
+
+function detectLoop() {
+          var options = new faceapi.TinyFaceDetectorOptions();
+          faceapi.detectAllFaces(video, options).then(function(detections) {
+            var ctx = overlay.getContext('2d');
+            ctx.clearRect(0, 0, overlay.width, overlay.height);
+            faceapi.draw.drawDetections(overlay, detections);
+
+            if (detections.length === 0) {
+              statusEl.textContent = 'Status: NO FACE detected';
+              statusEl.style.color = '#f0596b';
+            } else if (detections.length === 1) {
+              statusEl.textContent = 'Status: 1 face detected (OK)';
+              statusEl.style.color = '#4ade80';
+            } else {
+              statusEl.textContent = 'Status: ' + detections.length + ' faces detected (flag: multiple faces)';
+              statusEl.style.color = '#f0b429';
+            }
+
+            log('Detection run: ' + detections.length + ' face(s) found.');
+          });
+}
+
+function init() {
+          startCamera().then(function() {
+            return loadModel();
+          }).then(function() {
+            setInterval(detectLoop, 1500);
+          });
+}
+
+init();
+    </script>
+</body>
+</html>

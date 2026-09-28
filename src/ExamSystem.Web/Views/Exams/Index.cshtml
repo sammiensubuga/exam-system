@@ -1,0 +1,61 @@
+﻿@model List<ExamSystem.Web.Models.Exam>
+
+@{
+    ViewData["Title"] = "My Exams";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="mb-0">My Exams</h1>
+            <a asp-controller="Exams" asp-action="Create" class="btn btn-primary">Create Exam</a>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <p class="text-muted">You haven't created any exams yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table exam-table">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th>Access Code</th>
+                            <th>Starts</th>
+                            <th>Duration</th>
+                            <th>Status</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var exam in Model)
+                        {
+                            <tr>
+                                <td>@exam.Title</td>
+                                <td><code>@exam.AccessCode</code></td>
+                                <td>@exam.StartsAt.ToString("g")</td>
+                                <td>@exam.DurationMinutes min</td>
+                                <td>
+                                    @if (exam.IsPublished)
+                                    {
+                                        <span class="badge-published">Published</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-draft">Draft</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <a asp-controller="Exams" asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Edit</a>
+                                    <a asp-controller="Exams" asp-action="Delete" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
