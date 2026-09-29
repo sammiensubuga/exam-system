@@ -1,0 +1,78 @@
+﻿@model List<ExamSystem.Web.Models.AttemptSummaryViewModel>
+
+@{
+    ViewData["Title"] = "Results";
+    var examId = (int)ViewData["ExamId"]!;
+    var examTitle = (string)ViewData["ExamTitle"]!;
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>Results</h1>
+                <p class="page-subtitle">@examTitle &middot; @Model.Count attempt(s)</p>
+            </div>
+            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to Exams</a>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="empty-state">
+                <p class="mb-0">No students have started this exam yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table exam-table">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th>Score</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model)
+                        {
+                            <tr>
+                                <td>@row.StudentEmail</td>
+                                <td>
+                                    @switch (row.Status)
+                                    {
+                                        case ExamSystem.Web.Models.AttemptStatus.InProgress:
+                                            <span class="badge-draft">In progress</span>
+                                            break;
+                                        case ExamSystem.Web.Models.AttemptStatus.Submitted:
+                                            <span class="badge-published">Submitted</span>
+                                            break;
+                                        case ExamSystem.Web.Models.AttemptStatus.TimedOut:
+                                            <span class="badge-timedout">Timed out</span>
+                                            break;
+                                        case ExamSystem.Web.Models.AttemptStatus.ProctorTerminated:
+                                            <span class="badge-timedout">Proctor-terminated</span>
+                                            break;
+                                    }
+                                    @if (row.HasUngradedShortAnswers)
+                                    {
+                                        <span class="badge-needs-grading">Needs grading</span>
+                                    }
+                                </td>
+                                <td>@(row.SubmittedAt?.ToString("MMM d, h:mm tt") ?? "&mdash;")</td>
+                                <td>@row.TotalScore / @row.MaxPossibleScore</td>
+                                <td class="text-end">
+                                    <a asp-controller="Results" asp-action="Attempt" asp-route-id="@row.AttemptId" class="btn btn-sm btn-primary">Review</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+    </div>
+</div>

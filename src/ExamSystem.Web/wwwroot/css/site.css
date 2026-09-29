@@ -806,3 +806,98 @@ main:has(> .auth-wrapper) {
 .answer-option-list {
     margin-top: 0.5rem;
 }
+
+/* ---- Take exam: paper + questions side by side ---- */
+.take-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+    .take-layout #exam-form {
+        display: block;
+    }
+
+.paper-panel {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+    position: sticky;
+    top: 1.5rem;
+}
+
+.paper-panel-head {
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #4b5563;
+    background-color: #f9fafb;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.paper-frame {
+    width: 100%;
+    height: 80vh;
+    border: none;
+    display: block;
+}
+
+@media (max-width: 900px) {
+    .take-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .paper-frame {
+        height: 60vh;
+    }
+}
+
+/* ---- Results ---- */
+.badge-timedout {
+    background-color: #fee2e2;
+    color: #dc2626;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.badge-needs-grading {
+    background-color: #fef3c7;
+    color: #b45309;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-left: 0.4rem;
+}
+
+.option-list li.option-wrong-selected {
+    background-color: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.short-answer-box {
+    background-color: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    color: #1f2937;
+    white-space: pre-wrap;
+    margin-bottom: 0.75rem;
+}
+
+.grade-form {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+    .grade-form label {
+        font-size: 0.85rem;
+        color: #6b7280;
+        margin: 0;
+    }

@@ -67,6 +67,7 @@
                                 <td class="text-end">
                                     <div class="row-actions">
                                         <a asp-controller="Questions" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-primary">Questions</a>
+                                        <a asp-controller="Results" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-outline-light">Results</a>
 
                                         @if (exam.IsPublished)
                                         {

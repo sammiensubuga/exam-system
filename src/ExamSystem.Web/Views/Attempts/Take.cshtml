@@ -24,8 +24,19 @@
                 This attempt is <strong>@Model.Status</strong>. No further answers can be saved.
             </div>
         }
-
         <div id="save-status" class="save-status"></div>
+
+        <div class="@(Model.HasPaper ? "take-layout" : "")">
+
+            @if (Model.HasPaper)
+            {
+                <div class="paper-panel">
+                    <div class="paper-panel-head">Question paper</div>
+                    <iframe class="paper-frame"
+                            src="/Attempts/Paper/@Model.AttemptId"
+                            title="Question paper"></iframe>
+                </div>
+            }
 
         <form id="exam-form">
             @foreach (var q in Model.Questions)
@@ -70,7 +81,9 @@
                     }
                 </div>
             }
-        </form>
+            </form>
+
+        </div>
 
         @if (Model.Status == "InProgress")
         {

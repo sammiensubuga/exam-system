@@ -1,0 +1,70 @@
+﻿@model ExamSystem.Web.Models.AttemptDetailViewModel
+
+@{
+    ViewData["Title"] = "Attempt Review";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>@Model.StudentEmail</h1>
+                <p class="page-subtitle">@Model.ExamTitle &middot; @Model.Status &middot; Score: @Model.TotalScore / @Model.MaxPossibleScore</p>
+            </div>
+            <a asp-controller="Results" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light btn-sm">&larr; Back to results</a>
+        </div>
+
+        @foreach (var q in Model.Questions)
+        {
+            <div class="question-card">
+                <div class="question-card-head">
+                    <div>
+                        <span class="question-number">Q@(q.Order)</span>
+                        <span class="question-points">
+                            @(q.IsGraded ? $"{q.PointsAwarded} / {q.Points} pts" : $"ungraded / {q.Points} pts")
+                        </span>
+                    </div>
+                </div>
+
+                <p class="question-text">@q.Text</p>
+
+                @if (q.Type == ExamSystem.Web.Models.QuestionType.ShortAnswer)
+                {
+                    <div class="short-answer-box">
+                        @(string.IsNullOrWhiteSpace(q.TextAnswer) ? "(no answer given)" : q.TextAnswer)
+                    </div>
+
+                    <form asp-controller="Results" asp-action="GradeShortAnswer" method="post" class="grade-form">
+                        <input type="hidden" name="attemptId" value="@Model.AttemptId" />
+                        <input type="hidden" name="questionId" value="@q.QuestionId" />
+                        <label>Award points (0&ndash;@q.Points):</label>
+                        <input type="number" name="points" min="0" max="@q.Points" value="@(q.PointsAwarded ?? 0)" class="form-control" style="max-width: 100px; display: inline-block;" />
+                        <button type="submit" class="btn btn-sm btn-primary">Save grade</button>
+                    </form>
+                }
+                else
+                {
+                    <ul class="option-list">
+                        @foreach (var o in q.Options)
+                        {
+                            var cls = o.IsCorrect ? "option-correct" : (o.WasSelected ? "option-wrong-selected" : "");
+                            <li class="@cls">
+                                @o.Text
+                                @if (o.WasSelected)
+                                {
+                                    <span class="option-tag">Selected</span>
+                                }
+                                else if (o.IsCorrect)
+                                {
+                                    <span class="option-tag">Correct</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+    </div>
+</div>

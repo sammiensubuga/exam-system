@@ -12,7 +12,8 @@ namespace ExamSystem.Web.Controllers;
 [Authorize(Roles = "Student")]
 public class AttemptsController(
     ApplicationDbContext db,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWebHostEnvironment env) : Controller
 {
     // GET: /Attempts/Enter
     public IActionResult Enter()
@@ -194,6 +195,28 @@ public class AttemptsController(
         return View(model);
     }
 
+    // GET: /Attempts/Paper/7  (7 is the attempt id, not the exam id)
+    // Only served to a student who has an attempt on this exact exam. Never before Start,
+    // and never for an exam that isn't theirs.
+    public async Task<IActionResult> Paper(int id)
+    {
+        var attempt = await GetOwnAttemptAsync(id, includeExam: true);
+        if (attempt?.Exam?.PaperPath == null)
+        {
+            return NotFound();
+        }
+
+        var papersRoot = Path.Combine(env.ContentRootPath, "App_Data", "papers");
+        var fullPath = Path.Combine(papersRoot, Path.GetFileName(attempt.Exam.PaperPath));
+        if (!System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(fullPath, "application/pdf");
+    }
+
     // POST: /Attempts/Save
     // Stores ONE answer. The browser sends what the student chose. The server decides whether
     // it is accepted. Nothing here is graded, and the response never says whether an answer was right.
@@ -301,7 +324,7 @@ public class AttemptsController(
     }
 
     // POST: /Attempts/Submit
-    // Ends the attempt. Safe to call twice. Grading is hooked in here in step 8.
+    // Ends the attempt. Safe to call twice.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Submit(int attemptId)
@@ -316,19 +339,11 @@ public class AttemptsController(
 
         if (attempt.Status == AttemptStatus.InProgress)
         {
-            if (AttemptClock.IsExpired(attempt.DeadlineAt, now))
-            {
-                // Arrived at or after the deadline. The recorded finish time is the deadline itself.
-                attempt.Status = AttemptStatus.TimedOut;
-                attempt.SubmittedAt = attempt.DeadlineAt;
-            }
-            else
-            {
-                attempt.Status = AttemptStatus.Submitted;
-                attempt.SubmittedAt = now;
-            }
+            var finalStatus = AttemptClock.IsExpired(attempt.DeadlineAt, now)
+                ? AttemptStatus.TimedOut
+                : AttemptStatus.Submitted;
 
-            await db.SaveChangesAsync();
+            await FinalizeAttemptAsync(attempt, finalStatus, now);
         }
 
         return RedirectToAction(nameof(Take), new { id = attempt.Id });
@@ -359,10 +374,57 @@ public class AttemptsController(
             return false;
         }
 
-        attempt.Status = AttemptStatus.TimedOut;
-        attempt.SubmittedAt = attempt.DeadlineAt;
-        await db.SaveChangesAsync();
+        await FinalizeAttemptAsync(attempt, AttemptStatus.TimedOut, attempt.DeadlineAt);
         return true;
+    }
+
+    // The one place an attempt actually ends, reached from both a student's own Submit click
+    // and an overdue attempt being closed automatically. Grades MultipleChoice/TrueFalse
+    // immediately; ShortAnswer questions are left ungraded for a teacher to mark later.
+    private async Task FinalizeAttemptAsync(Attempt attempt, AttemptStatus finalStatus, DateTime submittedAt)
+    {
+        var questions = await db.Questions
+            .Where(q => q.ExamId == attempt.ExamId)
+            .Include(q => q.Options)
+            .ToListAsync();
+
+        var gradable = questions.Select(q => new GradableQuestion(
+            q.Id,
+            q.Type,
+            q.Points,
+            q.Options.FirstOrDefault(o => o.IsCorrect)?.Id
+        )).ToList();
+
+        var existingAnswers = await db.Answers
+            .Where(a => a.AttemptId == attempt.Id)
+            .ToListAsync();
+
+        var submitted = existingAnswers.Select(a =>
+            new SubmittedAnswer(a.QuestionId, a.SelectedOptionId, a.TextAnswer)).ToList();
+
+        var graded = GradingService.Grade(gradable, submitted);
+
+        // Write each grade back onto the actual Answer row a student already has.
+        // A question left entirely blank has no Answer row yet; give it one now,
+        // so a blank MCQ question is recorded as a real zero, not silently missing.
+        foreach (var g in graded)
+        {
+            var answer = existingAnswers.FirstOrDefault(a => a.QuestionId == g.QuestionId);
+            if (answer == null)
+            {
+                answer = new Answer { AttemptId = attempt.Id, QuestionId = g.QuestionId, SavedAt = submittedAt };
+                db.Answers.Add(answer);
+            }
+
+            answer.PointsAwarded = g.PointsAwarded;
+            answer.IsGraded = g.IsGraded;
+        }
+
+        attempt.Status = finalStatus;
+        attempt.SubmittedAt = submittedAt;
+        attempt.TotalScore = GradingService.TotalScore(graded);
+
+        await db.SaveChangesAsync();
     }
 
     private sealed record Lookup(Exam? Exam, Attempt? ExistingAttempt, string? Problem);
