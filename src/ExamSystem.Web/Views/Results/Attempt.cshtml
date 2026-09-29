@@ -15,7 +15,68 @@
             <a asp-controller="Results" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light btn-sm">&larr; Back to results</a>
         </div>
 
+        @if (Model.Status == ExamSystem.Web.Models.AttemptStatus.ProctorTerminated)
+        {
+            <div class="alert alert-danger">
+                <strong>This attempt was automatically ended by the proctoring system</strong>
+                (severity score @Model.SeverityScore reached the exam's threshold).
+
+                <form asp-controller="Results" asp-action="ReverseTermination" method="post" class="reverse-form">
+                    <input type="hidden" name="attemptId" value="@Model.AttemptId" />
+                    <label>Reason for reversing (required):</label>
+                    <input type="text" name="reviewNote" class="form-control" placeholder="e.g., reviewed the photos, was a lighting issue" required />
+                    <button type="submit" class="btn btn-sm btn-primary">Reverse termination</button>
+                </form>
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(Model.ReviewNote))
+        {
+            <div class="alert alert-warning">
+                <strong>Termination reversed.</strong> @Model.ReviewNote
+            </div>
+        }
+
+        @if (Model.ProctorEvents.Any())
+        {
+            <div class="proctor-log">
+                <h3 class="section-title">Proctoring events (@Model.ProctorEvents.Count) &middot; severity @Model.SeverityScore</h3>
+                <table class="table exam-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Event</th>
+                            <th>Points</th>
+                            <th>Photo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model.ProctorEvents)
+                        {
+                            <tr>
+                                <td>@e.OccurredAt.ToString("h:mm:ss tt")</td>
+                                <td>@e.Type</td>
+                                <td>@e.SeverityPoints</td>
+                                <td>
+                                    @if (e.SnapshotId != null)
+                                    {
+                                        <a href="/Results/Snapshot/@e.SnapshotId" target="_blank" rel="noopener">
+                                            <img src="/Results/Snapshot/@e.SnapshotId" class="snapshot-thumb" alt="Snapshot at @e.OccurredAt.ToString("h:mm:ss tt")" />
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">&mdash;</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
         @foreach (var q in Model.Questions)
+
         {
             <div class="question-card">
                 <div class="question-card-head">

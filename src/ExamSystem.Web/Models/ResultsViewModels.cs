@@ -25,8 +25,19 @@ public class AttemptDetailViewModel
     public DateTime? SubmittedAt { get; set; }
     public int TotalScore { get; set; }
     public int MaxPossibleScore { get; set; }
+    public int SeverityScore { get; set; }
+    public string? ReviewNote { get; set; }
 
     public List<AttemptQuestionDetail> Questions { get; set; } = new();
+    public List<ProctorEventDetail> ProctorEvents { get; set; } = new();
+}
+
+public class ProctorEventDetail
+{
+    public ProctorEventType Type { get; set; }
+    public DateTime OccurredAt { get; set; }
+    public int SeverityPoints { get; set; }
+    public string? SnapshotId { get; set; } // null when no photo was captured for this event
 }
 
 public class AttemptQuestionDetail

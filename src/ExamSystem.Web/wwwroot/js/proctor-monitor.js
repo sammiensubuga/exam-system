@@ -7,8 +7,8 @@
 // plain numbers, the same way SeverityService was checked with plain events.
 function createProctorMonitor(options) {
     options = options || {};
-    var consecutiveNoFaceNeeded = options.consecutiveNoFaceNeeded || 3; // ~3 checks * 1.5s = ~4.5s
-    var consecutiveMultipleNeeded = options.consecutiveMultipleNeeded || 2;
+    var consecutiveNoFaceNeeded = options.consecutiveNoFaceNeeded || 6; // ~6 checks * 1.5s = ~9s
+    var consecutiveMultipleNeeded = options.consecutiveMultipleNeeded || 3;
 
     var noFaceStreak = 0;
     var multipleStreak = 0;

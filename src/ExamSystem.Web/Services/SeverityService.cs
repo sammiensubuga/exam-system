@@ -4,11 +4,12 @@ namespace ExamSystem.Web.Services;
 
 public static class SeverityService
 {
-    // How many points each event type costs. A project-wide table, not per-exam:
+    // How many points each
+    // event type costs. A project-wide table, not per-exam:
     // the exam only controls the threshold at which the total triggers auto-submit.
     private static readonly Dictionary<ProctorEventType, int> Points = new()
     {
-        { ProctorEventType.NoFace, 10 },
+        { ProctorEventType.NoFace, 5 },
         { ProctorEventType.MultipleFaces, 20 },
         { ProctorEventType.TabSwitch, 15 },
         { ProctorEventType.FullscreenExit, 15 },

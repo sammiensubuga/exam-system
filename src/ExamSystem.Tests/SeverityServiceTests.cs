@@ -8,7 +8,7 @@ namespace ExamSystem.Tests;
 public class SeverityServiceTests
 {
     [Theory]
-    [InlineData(ProctorEventType.NoFace, 10)]
+    [InlineData(ProctorEventType.NoFace, 5)]
     [InlineData(ProctorEventType.MultipleFaces, 20)]
     [InlineData(ProctorEventType.TabSwitch, 15)]
     [InlineData(ProctorEventType.FullscreenExit, 15)]
@@ -32,7 +32,7 @@ public class SeverityServiceTests
     {
         var result = SeverityService.RunningTotal(currentSeverityScore: 0, newEvent: ProctorEventType.NoFace);
 
-        Assert.Equal(10, result);
+        Assert.Equal(5, result);
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class SeverityServiceTests
     [Fact]
     public void SequenceOfEvents_AccumulatesAndEventuallyCrossesThreshold()
     {
-        // Simulates what the controller will do in step 10: fold events into a running
-        // total one at a time, exactly as they'd arrive over the course of a real attempt.
+        // Simulates what the controller does: fold events into a running total one at a
+        // time, exactly as they'd arrive over the course of a real attempt.
         var threshold = 40;
         var score = 0;
         var crossedAt = -1;
@@ -66,10 +66,10 @@ public class SeverityServiceTests
         var events = new[]
         {
             ProctorEventType.MissedHeartbeat, // 5  -> 5
-            ProctorEventType.NoFace,          // 10 -> 15
-            ProctorEventType.TabSwitch,       // 15 -> 30
-            ProctorEventType.NoFace,          // 10 -> 40, crosses here
-            ProctorEventType.NoFace           // 10 -> 50, still over, but already crossed
+            ProctorEventType.NoFace,          // 5  -> 10
+            ProctorEventType.TabSwitch,       // 15 -> 25
+            ProctorEventType.NoFace,          // 5  -> 30
+            ProctorEventType.TabSwitch        // 15 -> 45, crosses here
         };
 
         for (var i = 0; i < events.Length; i++)
@@ -81,7 +81,7 @@ public class SeverityServiceTests
             }
         }
 
-        Assert.Equal(50, score);
-        Assert.Equal(3, crossedAt); // the fourth event (index 3) is what tips it over
+        Assert.Equal(45, score);
+        Assert.Equal(4, crossedAt); // the fifth event (index 4) is what tips it over
     }
 }

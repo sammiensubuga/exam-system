@@ -990,3 +990,53 @@ main:has(> .auth-wrapper) {
         color: #6b7280;
         margin-bottom: 1.5rem;
     }
+
+/* ---- Proctoring log (Results attempt page) ---- */
+.reverse-form {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+    flex-wrap: wrap;
+}
+
+    .reverse-form label {
+        font-size: 0.85rem;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .reverse-form input[type="text"] {
+        max-width: 340px;
+    }
+
+.proctor-log {
+    margin-bottom: 2rem;
+}
+
+.snapshot-thumb {
+    width: 60px;
+    height: 45px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid #e5e7eb;
+}
+
+/* ---- Short-answer box: monospace, for typed code or working ---- */
+textarea.answer-input {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    tab-size: 4;
+    white-space: pre-wrap;
+}
+
+/* ---- Generate answer sheet form (Questions list) ---- */
+.sheet-form {
+    margin-bottom: 1.5rem;
+}
+
+    .sheet-form p {
+        color: #6b7280;
+        font-size: 0.9rem;
+    }

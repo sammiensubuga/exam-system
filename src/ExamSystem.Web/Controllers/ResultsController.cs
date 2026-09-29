@@ -11,7 +11,8 @@ namespace ExamSystem.Web.Controllers;
 [Authorize(Roles = "Teacher")]
 public class ResultsController(
     ApplicationDbContext db,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWebHostEnvironment env) : Controller
 {
     // GET: /Results?examId=5
     public async Task<IActionResult> Index(int examId)
@@ -65,6 +66,11 @@ public class ResultsController(
 
         var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
 
+        var proctorEvents = await db.ProctorEvents
+      .Where(e => e.AttemptId == attempt.Id)
+      .OrderBy(e => e.OccurredAt)
+      .ToListAsync();
+
         var model = new AttemptDetailViewModel
         {
             AttemptId = attempt.Id,
@@ -76,6 +82,15 @@ public class ResultsController(
             SubmittedAt = attempt.SubmittedAt,
             TotalScore = attempt.TotalScore,
             MaxPossibleScore = questions.Sum(q => q.Points),
+            SeverityScore = attempt.SeverityScore,
+            ReviewNote = attempt.ReviewNote,
+            ProctorEvents = proctorEvents.Select(e => new ProctorEventDetail
+            {
+                Type = e.Type,
+                OccurredAt = e.OccurredAt,
+                SeverityPoints = e.SeverityPoints,
+                SnapshotId = e.SnapshotPath != null ? e.Id.ToString() : null
+            }).ToList(),
             Questions = questions.Select(q =>
             {
                 answersByQuestion.TryGetValue(q.Id, out var answer);
@@ -146,6 +161,69 @@ public class ResultsController(
             : attempt.Answers;
 
         attempt.TotalScore = allAnswers.Where(a => a.IsGraded).Sum(a => a.PointsAwarded ?? 0);
+
+        await db.SaveChangesAsync();
+        return RedirectToAction(nameof(Attempt), new { id = attemptId });
+    }
+
+    // GET: /Results/Snapshot/44  (44 is the ProctorEvent id, not the attempt id or a filename)
+    // Ownership runs through TWO steps here: this event's attempt, then that attempt's
+    // exam, then that exam's teacher. Guessing an id at any point in that chain fails closed.
+    public async Task<IActionResult> Snapshot(int id)
+    {
+        var evt = await db.ProctorEvents
+            .Include(e => e.Attempt)
+            .ThenInclude(a => a!.Exam)
+            .FirstOrDefaultAsync(e => e.Id == id);
+
+        var teacherId = userManager.GetUserId(User)!;
+        if (evt?.SnapshotPath == null || evt.Attempt?.Exam?.TeacherId != teacherId)
+        {
+            return NotFound();
+        }
+
+        var snapshotsRoot = Path.Combine(env.ContentRootPath, "App_Data", "snapshots");
+        var fullPath = Path.Combine(snapshotsRoot, Path.GetFileName(evt.SnapshotPath));
+        if (!System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(fullPath, "image/jpeg");
+    }
+
+    // ---- Ownership ----
+
+    // POST: /Results/ReverseTermination
+    // The one place a ProctorTerminated attempt can be brought back. Per the project's
+    // rule that an auto-submit must be reversible: this only changes a status and appends
+    // a note, it never deletes the ProctorEvent log or the snapshots behind it.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReverseTermination(int attemptId, string reviewNote)
+    {
+        var attempt = await GetOwnedAttemptAsync(attemptId);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        if (attempt.Status != AttemptStatus.ProctorTerminated)
+        {
+            return BadRequest("This attempt was not proctor-terminated.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reviewNote))
+        {
+            ModelState.AddModelError(string.Empty, "A short note is required when reversing a termination.");
+            return RedirectToAction(nameof(Attempt), new { id = attemptId });
+        }
+
+        // Treated as a normal submission from here: whatever was answered and graded
+        // before the termination stands. The proctoring log itself is untouched.
+        attempt.Status = AttemptStatus.Submitted;
+        attempt.ReviewNote = reviewNote.Trim();
 
         await db.SaveChangesAsync();
 

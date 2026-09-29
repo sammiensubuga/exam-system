@@ -190,6 +190,49 @@ public class QuestionsController(
         return RedirectToAction(nameof(Index), new { examId });
     }
 
+    // POST: /Questions/GenerateAnswerSheet
+    // Bulk-creates a run of plain ShortAnswer slots, matching a standard paper's
+    // numbering, instead of a teacher building each one by hand through the form.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateAnswerSheet(GenerateAnswerSheetViewModel model)
+    {
+        var exam = await GetOwnedExamAsync(model.ExamId);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        if (await IsLockedAsync(exam.Id))
+        {
+            return LockedRedirect(exam.Id);
+        }
+
+        var newQuestions = new List<Question>();
+        for (var i = 0; i < model.Count; i++)
+        {
+            var number = model.StartAt + i;
+            newQuestions.Add(new Question
+            {
+                ExamId = exam.Id,
+                Type = QuestionType.ShortAnswer,
+                // A clear placeholder the teacher can edit to the real wording later,
+                // but which already tells a student exactly which paper number this is.
+                Text = $"Answer for question {number} on the paper.",
+                Points = model.PointsEach,
+                Order = number
+            });
+        }
+
+        db.Questions.AddRange(newQuestions);
+        await db.SaveChangesAsync();
+
+        TempData["Success"] = $"Added {model.Count} answer slots, numbered {model.StartAt} to {model.StartAt + model.Count - 1}.";
+        return RedirectToAction(nameof(Index), new { examId = exam.Id });
+    }
+
+    // ---- Ownership: the security boundary for this whole controller ----
+
     // ---- Ownership: the security boundary for this whole controller ----
 
     private async Task<Exam?> GetOwnedExamAsync(int examId)

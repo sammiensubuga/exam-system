@@ -20,9 +20,37 @@
                 @if (!locked)
                 {
                     <a asp-controller="Questions" asp-action="Create" asp-route-examId="@examId" class="btn btn-primary btn-sm">Add Question</a>
+                    <button type="button" class="btn btn-outline-light btn-sm" onclick="document.getElementById('sheet-form').classList.toggle('d-none')">Generate answer sheet</button>
                 }
             </div>
         </div>
+
+        @if (!locked)
+        {
+            <div id="sheet-form" class="form-card sheet-form d-none">
+                <p class="mb-3">
+                    Quickly add a run of plain answer boxes matching a standard paper's numbering,
+                    for example a full UNEB or UTBA-style paper you've uploaded as a PDF.
+                    Each one is created as a short-answer slot, which you can edit or delete individually afterward.
+                </p>
+                <form asp-controller="Questions" asp-action="GenerateAnswerSheet" method="post" class="d-flex gap-3 align-items-end flex-wrap">
+                    <input type="hidden" name="ExamId" value="@examId" />
+                    <div>
+                        <label class="form-label">Number of questions</label>
+                        <input type="number" name="Count" min="1" max="200" value="10" class="form-control" style="width: 120px;" />
+                    </div>
+                    <div>
+                        <label class="form-label">Points each</label>
+                        <input type="number" name="PointsEach" min="1" max="100" value="2" class="form-control" style="width: 120px;" />
+                    </div>
+                    <div>
+                        <label class="form-label">Start numbering at</label>
+                        <input type="number" name="StartAt" min="1" max="1000" value="1" class="form-control" style="width: 120px;" />
+                    </div>
+                    <button type="submit" class="btn btn-primary">Generate</button>
+                </form>
+            </div>
+        }
 
         @if (TempData["Error"] is string error)
         {
