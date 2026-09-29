@@ -24,6 +24,7 @@
                 This attempt is <strong>@Model.Status</strong>. No further answers can be saved.
             </div>
         }
+
         <div id="save-status" class="save-status"></div>
 
         <div class="@(Model.HasPaper ? "take-layout" : "")">
@@ -38,49 +39,49 @@
                 </div>
             }
 
-        <form id="exam-form">
-            @foreach (var q in Model.Questions)
-            {
-                <div class="question-card">
-                    <div class="question-card-head">
-                        <div>
-                            <span class="question-number">Q@(q.Order)</span>
-                            <span class="question-points">@q.Points pt@(q.Points == 1 ? "" : "s")</span>
+            <form id="exam-form">
+                @foreach (var q in Model.Questions)
+                {
+                    <div class="question-card">
+                        <div class="question-card-head">
+                            <div>
+                                <span class="question-number">Q@(q.Order)</span>
+                                <span class="question-points">@q.Points pt@(q.Points == 1 ? "" : "s")</span>
+                            </div>
                         </div>
+
+                        <p class="question-text">@q.Text</p>
+
+                        @if (q.Type == ExamSystem.Web.Models.QuestionType.ShortAnswer)
+                        {
+                            <textarea class="form-control answer-input"
+                                      data-question-id="@q.QuestionId"
+                                      data-answer-type="text"
+                                      rows="4"
+                            @(Model.Status != "InProgress" ? "disabled" : "")
+                                      placeholder="Type your answer...">@q.TextAnswer</textarea>
+                        }
+                        else
+                        {
+                            <div class="answer-option-list">
+                                @foreach (var o in q.Options)
+                                {
+                                    <label class="answer-option">
+                                        <input type="radio"
+                                               class="answer-input"
+                                               name="q-@q.QuestionId"
+                                               value="@o.OptionId"
+                                               data-question-id="@q.QuestionId"
+                                               data-answer-type="option"
+                                        @(q.SelectedOptionId == o.OptionId ? "checked" : "")
+                                        @(Model.Status != "InProgress" ? "disabled" : "") />
+                                        <span>@o.Text</span>
+                                    </label>
+                                }
+                            </div>
+                        }
                     </div>
-
-                    <p class="question-text">@q.Text</p>
-
-                    @if (q.Type == ExamSystem.Web.Models.QuestionType.ShortAnswer)
-                    {
-                        <textarea class="form-control answer-input"
-                                  data-question-id="@q.QuestionId"
-                                  data-answer-type="text"
-                                  rows="4"
-                                  @(Model.Status != "InProgress" ? "disabled" : "")
-                                  placeholder="Type your answer...">@q.TextAnswer</textarea>
-                    }
-                    else
-                    {
-                                              <div class="answer-option-list">
-                            @foreach (var o in q.Options)
-                            {
-                                <label class="answer-option">
-                                    <input type="radio"
-                                           class="answer-input"
-                                           name="q-@q.QuestionId"
-                                           value="@o.OptionId"
-                                           data-question-id="@q.QuestionId"
-                                           data-answer-type="option"
-                                           @(q.SelectedOptionId == o.OptionId ? "checked" : "")
-                                           @(Model.Status != "InProgress" ? "disabled" : "") />
-                                    <span>@o.Text</span>
-                                </label>
-                            }
-                        </div>
-                    }
-                </div>
-            }
+                }
             </form>
 
         </div>
@@ -99,6 +100,19 @@
 <input type="hidden" id="deadline-at" value="@Model.DeadlineAt.ToString("O")" />
 <input type="hidden" id="attempt-status" value="@Model.Status" />
 
+@if (Model.ProctoringEnabled)
+{
+    <div class="proctor-widget">
+        <video id="proctor-video" autoplay muted playsinline></video>
+        <div id="proctor-status" class="proctor-status">Starting camera...</div>
+    </div>
+}
+
 @section Scripts {
+    @if (Model.ProctoringEnabled)
+    {
+        <script src="~/js/models/face-api.min.js"></script>
+    }
+    <script src="~/js/proctor-monitor.js" asp-append-version="true"></script>
     <script src="~/js/take-exam.js" asp-append-version="true"></script>
 }

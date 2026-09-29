@@ -26,3 +26,10 @@ public class ExamIntroViewModel
     // Start re-checks everything, so tampering with this gains nothing.
     public string Code { get; set; } = string.Empty;
 }
+
+// The consent screen shown before a proctored exam's camera turns on.
+public class ProctorConsentViewModel
+{
+    public string ExamTitle { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+}

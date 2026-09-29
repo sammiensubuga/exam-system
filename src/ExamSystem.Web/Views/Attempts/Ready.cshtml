@@ -43,13 +43,21 @@
                 <strong>The timer starts the moment you click Start.</strong> It runs on the server, so it cannot be paused,
                 and closing this page or losing your connection does not stop it. You have one attempt.
             </div>
-
-            <form asp-controller="Attempts" asp-action="Start" method="post">
-                <input type="hidden" name="code" value="@Model.Code" />
+            @if (Model.ProctoringEnabled)
+            {
                 <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Start exam</button>
+                    <a asp-controller="Attempts" asp-action="Consent" asp-route-code="@Model.Code" class="btn btn-primary">Continue</a>
                 </div>
-            </form>
+            }
+            else
+            {
+                <form asp-controller="Attempts" asp-action="Start" method="post">
+                    <input type="hidden" name="code" value="@Model.Code" />
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Start exam</button>
+                    </div>
+                </form>
+            }
         </div>
 
     </div>

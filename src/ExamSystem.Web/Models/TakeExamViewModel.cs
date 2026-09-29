@@ -9,6 +9,7 @@ public class TakeExamViewModel
     public string ExamTitle { get; set; } = string.Empty;
     public string? ExamDescription { get; set; }
     public bool HasPaper { get; set; }
+    public bool ProctoringEnabled { get; set; }
 
     public DateTime DeadlineAt { get; set; }
     public int SecondsLeft { get; set; }

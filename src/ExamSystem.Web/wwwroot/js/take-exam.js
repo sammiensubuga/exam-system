@@ -150,12 +150,143 @@
         });
     }
 
+    function captureSnapshotBlob() {
+        return new Promise(function (resolve) {
+            if (!proctorVideo || !proctorVideo.videoWidth) {
+                resolve(null);
+                return;
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = proctorVideo.videoWidth;
+            canvas.height = proctorVideo.videoHeight;
+            canvas.getContext('2d').drawImage(proctorVideo, 0, 0);
+            canvas.toBlob(function (blob) { resolve(blob); }, 'image/jpeg', 0.8);
+        });
+    }
+
+    async function reportProctorEvent(type) {
+        if (!tokenFieldExists()) return;
+
+        try {
+            var body = new FormData();
+            body.append('attemptId', attemptId);
+            body.append('type', type);
+
+            var snapshotBlob = await captureSnapshotBlob();
+            if (snapshotBlob) {
+                body.append('snapshot', snapshotBlob, 'snapshot.jpg');
+            }
+
+            var response = await fetch('/Attempts/ProctorEvent', {
+                method: 'POST',
+                headers: {
+                    'RequestVerificationToken': getToken()
+                    // No Content-Type header here: the browser sets the correct
+                    // multipart boundary itself for FormData. Setting it by hand breaks it.
+                },
+                body: body
+            });
+
+            var data = await response.json();
+
+            if (data.terminated) {
+                clearInterval(tickHandle);
+                disableAllInputs();
+                saveStatus.textContent = 'This attempt was ended automatically by the proctoring system.';
+                saveStatus.className = 'save-status save-err';
+                if (typeof stopProctoring === 'function') stopProctoring();
+                setTimeout(function () { window.location.reload(); }, 2000);
+            }
+        } catch (err) {
+            // A dropped report is not treated as a crisis: the next successful check,
+            // or the deadline itself, still protects the attempt either way.
+        }
+    }
+
+    var proctorVideo = document.getElementById('proctor-video');
+    var proctorStatusEl = document.getElementById('proctor-status');
+    var proctorTickHandle = null;
+    var proctorMonitor = null;
+
+    async function startProctoring() {
+        if (!proctorVideo) return; // this page's exam is not proctored
+
+        try {
+            var stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            proctorVideo.srcObject = stream;
+        } catch (err) {
+            proctorStatusEl.textContent = 'Camera access was denied. Proctoring cannot run without it.';
+            reportProctorEvent('MissedHeartbeat');
+            return;
+        }
+
+        await faceapi.nets.tinyFaceDetector.loadFromUri('/js/models');
+
+        proctorMonitor = createProctorMonitor();
+        proctorStatusEl.textContent = 'Monitoring active';
+        proctorTickHandle = setInterval(async function () {
+            var options = new faceapi.TinyFaceDetectorOptions();
+            var detections = await faceapi.detectAllFaces(proctorVideo, options);
+
+            var flagged = proctorMonitor.recordCheck(detections.length);
+            if (flagged) {
+                reportProctorEvent(flagged);
+                proctorStatusEl.textContent = flagged === 'NoFace'
+                    ? 'No face detected — recorded'
+                    : 'Multiple faces detected — recorded';
+            } else {
+                proctorStatusEl.textContent = detections.length === 1 ? 'Monitoring active' : 'Checking...';
+            }
+        }, 1500); // matches the spike's polling interval: check every 1.5s, not every frame
+    }
+
+    function stopProctoring() {
+        if (proctorTickHandle) clearInterval(proctorTickHandle);
+        if (proctorVideo && proctorVideo.srcObject) {
+            proctorVideo.srcObject.getTracks().forEach(function (track) { track.stop(); });
+        }
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden && status === 'InProgress' && proctorMonitor) {
+            reportProctorEvent('TabSwitch');
+        }
+    });
+
+    document.addEventListener('copy', blockClipboardEvent);
+    document.addEventListener('cut', blockClipboardEvent);
+    document.addEventListener('paste', blockClipboardEvent);
+
+    function blockClipboardEvent(e) {
+        if (status !== 'InProgress') return;
+        e.preventDefault();
+        if (proctorMonitor) {
+            reportProctorEvent('CopyPaste');
+        }
+        saveStatus.textContent = 'Copy and paste are disabled during this exam.';
+        saveStatus.className = 'save-status save-err';
+        setTimeout(function () {
+            if (saveStatus.textContent === 'Copy and paste are disabled during this exam.') {
+                saveStatus.textContent = '';
+                saveStatus.className = 'save-status';
+            }
+        }, 2500);
+    }
+
     if (status === 'InProgress') {
         renderTimer();
         tickHandle = setInterval(renderTimer, 1000);
         wireOptionInputs();
         wireTextInputs();
         wireSubmitButton();
+
+        if (proctorVideo) {
+            // Fullscreen was tried and dropped: it kept fighting page reloads in testing.
+            // Camera monitoring starts directly, on page load, same as it did before fullscreen
+            // was ever added.
+            startProctoring();
+       
+        }
     } else if (timerValue) {
         timerValue.textContent = 'Ended';
     }

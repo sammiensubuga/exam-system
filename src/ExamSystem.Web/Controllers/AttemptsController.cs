@@ -80,6 +80,36 @@ public class AttemptsController(
         return View(model);
     }
 
+    // GET: /Attempts/Consent?code=PROG101
+    // Shown only for a proctored exam, after Ready and before Start. The camera itself
+    // does not turn on until the student reaches the Take page having agreed here.
+    public async Task<IActionResult> Consent(string? code)
+    {
+        var lookup = await LookupAsync(code ?? "");
+
+        if (lookup.ExistingAttempt != null)
+        {
+            return RedirectToAction(nameof(Take), new { id = lookup.ExistingAttempt.Id });
+        }
+
+        if (lookup.Problem != null)
+        {
+            TempData["Error"] = lookup.Problem;
+            return RedirectToAction(nameof(Enter));
+        }
+
+        var exam = lookup.Exam!;
+
+        // A student who edits the URL to reach Consent on a non-proctored exam
+        // is simply sent on to where they belong instead.
+        if (!exam.ProctoringEnabled)
+        {
+            return RedirectToAction(nameof(Ready), new { code = exam.AccessCode });
+        }
+
+        return View(new ProctorConsentViewModel { ExamTitle = exam.Title, Code = exam.AccessCode });
+    }
+
     // POST: /Attempts/Start
     // The only place an Attempt is created, so the only place the clock starts.
     [HttpPost]
@@ -184,6 +214,7 @@ public class AttemptsController(
             ExamTitle = attempt.Exam!.Title,
             ExamDescription = attempt.Exam.Description,
             HasPaper = attempt.Exam.PaperPath != null,
+            ProctoringEnabled = attempt.Exam.ProctoringEnabled,
             DeadlineAt = attempt.DeadlineAt,
             Status = attempt.Status.ToString(),
             SecondsLeft = attempt.Status == AttemptStatus.InProgress
@@ -321,6 +352,111 @@ public class AttemptsController(
             saved = true,
             secondsLeft = AttemptClock.SecondsRemaining(attempt.DeadlineAt, now)
         });
+    }
+
+    private const long MaxSnapshotBytes = 2 * 1024 * 1024; // 2 MB is plenty for one JPEG frame
+    private string SnapshotsRoot => Path.Combine(env.ContentRootPath, "App_Data", "snapshots");
+
+    // POST: /Attempts/ProctorEvent
+    // The browser reports what it saw, and may include one still frame as evidence.
+    // This endpoint decides what happens as a result: it scores the event, saves the
+    // frame to disk if one was sent, and if the running total crosses the exam's
+    // threshold, it terminates the attempt right here. The browser never makes that call itself.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxSnapshotBytes + 4096)]
+    public async Task<IActionResult> ProctorEvent(int attemptId, ProctorEventType type, string? details, IFormFile? snapshot)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId, includeExam: true);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        var now = DateTime.Now;
+        await CloseIfOverdueAsync(attempt, now);
+
+        var snapshotPath = await SaveSnapshotIfValidAsync(snapshot);
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            // The attempt already ended for some other reason. Still worth a log line:
+            // this event genuinely happened, even if it can no longer change anything.
+            db.ProctorEvents.Add(new ProctorEvent
+            {
+                AttemptId = attempt.Id,
+                Type = type,
+                OccurredAt = now,
+                SeverityPoints = SeverityService.PointsFor(type),
+                Details = details,
+                SnapshotPath = snapshotPath
+            });
+            await db.SaveChangesAsync();
+
+            return Json(new { recorded = true, terminated = false, status = attempt.Status.ToString() });
+        }
+
+        var points = SeverityService.PointsFor(type);
+
+        db.ProctorEvents.Add(new ProctorEvent
+        {
+            AttemptId = attempt.Id,
+            Type = type,
+            OccurredAt = now,
+            SeverityPoints = points,
+            Details = details,
+            SnapshotPath = snapshotPath
+        });
+
+        attempt.SeverityScore = SeverityService.RunningTotal(attempt.SeverityScore, type);
+
+        var terminated = false;
+        if (SeverityService.ShouldAutoSubmit(attempt.SeverityScore, attempt.Exam!.SeverityThreshold))
+        {
+            // Reversible by a teacher, per rule 3: FinalizeAttemptAsync only sets a status
+            // and grades whatever was answered so far. Nothing here is a deletion.
+            await FinalizeAttemptAsync(attempt, AttemptStatus.ProctorTerminated, now);
+            terminated = true;
+        }
+        else
+        {
+            await db.SaveChangesAsync();
+        }
+
+        return Json(new
+        {
+            recorded = true,
+            terminated,
+            severityScore = attempt.SeverityScore,
+            threshold = attempt.Exam.SeverityThreshold
+        });
+    }
+
+    // Stored as a fresh GUID filename, same pattern as question papers: the browser's
+    // own filename is never trusted or written to disk. A missing, oversized, or
+    // non-image snapshot just means the event is logged with no photo, never an error
+    // that would block the event itself from being recorded.
+    private async Task<string?> SaveSnapshotIfValidAsync(IFormFile? snapshot)
+    {
+        if (snapshot == null || snapshot.Length == 0 || snapshot.Length > MaxSnapshotBytes)
+        {
+            return null;
+        }
+
+        if (!string.Equals(snapshot.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(SnapshotsRoot);
+
+        var storedName = Guid.NewGuid().ToString("N") + ".jpg";
+        var fullPath = Path.Combine(SnapshotsRoot, storedName);
+
+        await using var target = System.IO.File.Create(fullPath);
+        await snapshot.CopyToAsync(target);
+
+        return storedName;
     }
 
     // POST: /Attempts/Submit
