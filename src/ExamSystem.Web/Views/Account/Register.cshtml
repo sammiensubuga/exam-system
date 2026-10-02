@@ -2,7 +2,6 @@
 
 @{
     ViewData["Title"] = "Register";
-    Layout = "_Layout";
 }
 
 <div class="auth-wrapper">
@@ -12,6 +11,12 @@
 
         <form asp-controller="Account" asp-action="Register" method="post">
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            <div class="form-group mb-3">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" placeholder="Jane Doe" />
+                <span asp-validation-for="FullName" class="text-danger"></span>
+            </div>
 
             <div class="form-group mb-3">
                 <label asp-for="Email" class="form-label"></label>
@@ -31,20 +36,26 @@
                 <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
             </div>
 
-            <div class="form-group mb-4">
+            <div class="form-group mb-3">
                 <label class="form-label d-block">I am registering as</label>
 
                 <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" asp-for="Role" value="Teacher" id="roleTeacher" />
+                    <input class="form-check-input" type="radio" asp-for="Role" value="Teacher" id="roleTeacher" onchange="document.getElementById('regNumberGroup').classList.add('d-none')" />
                     <label class="form-check-label" for="roleTeacher">Teacher</label>
                 </div>
 
                 <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" asp-for="Role" value="Student" id="roleStudent" />
+                    <input class="form-check-input" type="radio" asp-for="Role" value="Student" id="roleStudent" onchange="document.getElementById('regNumberGroup').classList.remove('d-none')" />
                     <label class="form-check-label" for="roleStudent">Student</label>
                 </div>
 
                 <span asp-validation-for="Role" class="text-danger d-block"></span>
+            </div>
+
+            <div class="form-group mb-4 d-none" id="regNumberGroup">
+                <label asp-for="RegistrationNumber" class="form-label"></label>
+                <input asp-for="RegistrationNumber" class="form-control" placeholder="e.g. 2024/CS/0042" />
+                <span asp-validation-for="RegistrationNumber" class="text-danger"></span>
             </div>
 
             <button type="submit" class="btn btn-primary w-100">Create account</button>

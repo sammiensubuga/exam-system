@@ -134,6 +134,9 @@ namespace ExamSystem.Web.Data.Migrations
                     b.Property<DateTime>("EndsAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("EnrollmentRestricted")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsPublished")
                         .HasColumnType("bit");
 
@@ -174,6 +177,30 @@ namespace ExamSystem.Web.Data.Migrations
                     b.HasIndex("TeacherId");
 
                     b.ToTable("Exams");
+                });
+
+            modelBuilder.Entity("ExamSystem.Web.Models.ExamEnrollment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StudentEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "StudentEmail")
+                        .IsUnique();
+
+                    b.ToTable("ExamEnrollments");
                 });
 
             modelBuilder.Entity("ExamSystem.Web.Models.Option", b =>
@@ -269,6 +296,35 @@ namespace ExamSystem.Web.Data.Migrations
                     b.HasIndex("ExamId");
 
                     b.ToTable("Questions");
+                });
+
+            modelBuilder.Entity("ExamSystem.Web.Models.StudentProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RegistrationNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("StudentProfiles");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -529,6 +585,17 @@ namespace ExamSystem.Web.Data.Migrations
                     b.Navigation("Teacher");
                 });
 
+            modelBuilder.Entity("ExamSystem.Web.Models.ExamEnrollment", b =>
+                {
+                    b.HasOne("ExamSystem.Web.Models.Exam", "Exam")
+                        .WithMany("Enrollments")
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
             modelBuilder.Entity("ExamSystem.Web.Models.Option", b =>
                 {
                     b.HasOne("ExamSystem.Web.Models.Question", "Question")
@@ -623,6 +690,8 @@ namespace ExamSystem.Web.Data.Migrations
             modelBuilder.Entity("ExamSystem.Web.Models.Exam", b =>
                 {
                     b.Navigation("Attempts");
+
+                    b.Navigation("Enrollments");
 
                     b.Navigation("Questions");
                 });

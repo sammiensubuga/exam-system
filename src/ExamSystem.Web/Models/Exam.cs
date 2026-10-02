@@ -48,6 +48,13 @@ public class Exam
     [MaxLength(200)]
     public string? PaperFileName { get; set; }
 
+    // When false (the default), the exam behaves exactly as it always has: anyone
+    // with the access code can enter. When true, only emails on this exam's
+    // ExamEnrollments list are allowed to start an attempt, even with the right code.
+    public bool EnrollmentRestricted { get; set; }
+
+    public ICollection<ExamEnrollment> Enrollments { get; set; } = new List<ExamEnrollment>();
+
     public ICollection<Question> Questions { get; set; } = new List<Question>();
     public ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
 }

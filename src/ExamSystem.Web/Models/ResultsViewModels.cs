@@ -5,6 +5,8 @@ public class AttemptSummaryViewModel
 {
     public int AttemptId { get; set; }
     public string StudentEmail { get; set; } = string.Empty;
+    public string? StudentName { get; set; }
+    public string? RegistrationNumber { get; set; }
     public AttemptStatus Status { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public int TotalScore { get; set; }
@@ -20,6 +22,8 @@ public class AttemptDetailViewModel
     public int ExamId { get; set; }
     public string ExamTitle { get; set; } = string.Empty;
     public string StudentEmail { get; set; } = string.Empty;
+    public string? StudentName { get; set; }
+    public string? RegistrationNumber { get; set; }
     public AttemptStatus Status { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
@@ -30,14 +34,6 @@ public class AttemptDetailViewModel
 
     public List<AttemptQuestionDetail> Questions { get; set; } = new();
     public List<ProctorEventDetail> ProctorEvents { get; set; } = new();
-}
-
-public class ProctorEventDetail
-{
-    public ProctorEventType Type { get; set; }
-    public DateTime OccurredAt { get; set; }
-    public int SeverityPoints { get; set; }
-    public string? SnapshotId { get; set; } // null when no photo was captured for this event
 }
 
 public class AttemptQuestionDetail
@@ -63,4 +59,12 @@ public class AttemptOptionDetail
     public string Text { get; set; } = string.Empty;
     public bool IsCorrect { get; set; }
     public bool WasSelected { get; set; }
+}
+
+public class ProctorEventDetail
+{
+    public ProctorEventType Type { get; set; }
+    public DateTime OccurredAt { get; set; }
+    public int SeverityPoints { get; set; }
+    public string? SnapshotId { get; set; } // null when no photo was captured for this event
 }

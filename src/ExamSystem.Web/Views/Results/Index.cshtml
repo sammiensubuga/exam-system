@@ -30,6 +30,7 @@
                     <thead>
                         <tr>
                             <th>Student</th>
+                            <th>Reg. Number</th>
                             <th>Status</th>
                             <th>Submitted</th>
                             <th>Score</th>
@@ -40,7 +41,18 @@
                         @foreach (var row in Model)
                         {
                             <tr>
-                                <td>@row.StudentEmail</td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(row.StudentName))
+                                    {
+                                        <strong>@row.StudentName</strong>
+                                        <div class="text-muted" style="font-size: 0.8rem;">@row.StudentEmail</div>
+                                    }
+                                    else
+                                    {
+                                        @row.StudentEmail
+                                    }
+                                </td>
+                                <td>@(row.RegistrationNumber ?? "—")</td>
                                 <td>
                                     @switch (row.Status)
                                     {

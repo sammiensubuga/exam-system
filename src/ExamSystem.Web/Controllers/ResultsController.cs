@@ -32,15 +32,28 @@ public class ResultsController(
             .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
             .ToListAsync();
 
-        var rows = attempts.Select(a => new AttemptSummaryViewModel
+        // One query for every profile in this list, rather than one query per row.
+        var studentIds = attempts.Select(a => a.StudentId).Distinct().ToList();
+        var profiles = await db.StudentProfiles
+            .Where(p => studentIds.Contains(p.UserId))
+            .ToDictionaryAsync(p => p.UserId);
+
+        var rows = attempts.Select(a =>
         {
-            AttemptId = a.Id,
-            StudentEmail = a.Student?.Email ?? "(unknown)",
-            Status = a.Status,
-            SubmittedAt = a.SubmittedAt,
-            TotalScore = a.TotalScore,
-            MaxPossibleScore = maxPossible,
-            HasUngradedShortAnswers = a.Answers.Any(ans => !ans.IsGraded)
+            profiles.TryGetValue(a.StudentId, out var profile);
+
+            return new AttemptSummaryViewModel
+            {
+                AttemptId = a.Id,
+                StudentEmail = a.Student?.Email ?? "(unknown)",
+                StudentName = profile?.FullName,
+                RegistrationNumber = profile?.RegistrationNumber,
+                Status = a.Status,
+                SubmittedAt = a.SubmittedAt,
+                TotalScore = a.TotalScore,
+                MaxPossibleScore = maxPossible,
+                HasUngradedShortAnswers = a.Answers.Any(ans => !ans.IsGraded)
+            };
         }).ToList();
 
         ViewData["ExamId"] = exam.Id;
@@ -71,12 +84,16 @@ public class ResultsController(
       .OrderBy(e => e.OccurredAt)
       .ToListAsync();
 
+        var studentProfile = await db.StudentProfiles.FirstOrDefaultAsync(p => p.UserId == attempt.StudentId);
+
         var model = new AttemptDetailViewModel
         {
             AttemptId = attempt.Id,
             ExamId = attempt.ExamId,
             ExamTitle = attempt.Exam!.Title,
             StudentEmail = attempt.Student?.Email ?? "(unknown)",
+            StudentName = studentProfile?.FullName,
+            RegistrationNumber = studentProfile?.RegistrationNumber,
             Status = attempt.Status,
             StartedAt = attempt.StartedAt,
             SubmittedAt = attempt.SubmittedAt,

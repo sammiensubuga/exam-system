@@ -1,13 +1,15 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-using ExamSystem.Web.Models;
+using ExamSystem.Web.Data;
+using ExamSystem.Web.Models; 
 
 namespace ExamSystem.Web.Controllers;
 
 public class AccountController(
     UserManager<IdentityUser> userManager,
-    SignInManager<IdentityUser> signInManager) : Controller
+    SignInManager<IdentityUser> signInManager,
+    ApplicationDbContext db) : Controller
 {
     // Only these two roles are self-registrable. Admin is seed-only.
     private static readonly string[] AllowedSelfRegisterRoles = ["Teacher", "Student"];
@@ -25,6 +27,11 @@ public class AccountController(
         if (!AllowedSelfRegisterRoles.Contains(model.Role))
         {
             ModelState.AddModelError(nameof(model.Role), "Please choose a valid role.");
+        }
+
+        if (model.Role == "Student" && string.IsNullOrWhiteSpace(model.RegistrationNumber))
+        {
+            ModelState.AddModelError(nameof(model.RegistrationNumber), "Registration number is required for students.");
         }
 
         if (!ModelState.IsValid)
@@ -50,6 +57,17 @@ public class AccountController(
         }
 
         await userManager.AddToRoleAsync(user, model.Role);
+
+        db.StudentProfiles.Add(new StudentProfile
+        {
+            UserId = user.Id,
+            FullName = model.FullName.Trim(),
+            // Only meaningful for students; l
+            // eft null for a self-registered teacher.
+            RegistrationNumber = model.Role == "Student" ? model.RegistrationNumber!.Trim() : null
+        });
+        await db.SaveChangesAsync();
+
         await signInManager.SignInAsync(user, isPersistent: false);
 
         return RedirectToAction("Index", "Home");

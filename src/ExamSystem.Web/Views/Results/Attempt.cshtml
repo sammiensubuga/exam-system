@@ -9,8 +9,18 @@
 
         <div class="page-header">
             <div>
-                <h1>@Model.StudentEmail</h1>
-                <p class="page-subtitle">@Model.ExamTitle &middot; @Model.Status &middot; Score: @Model.TotalScore / @Model.MaxPossibleScore</p>
+                <h1>@(Model.StudentName ?? Model.StudentEmail)</h1>
+                <p class="page-subtitle">
+                    @if (!string.IsNullOrEmpty(Model.StudentName))
+                    {
+                        @Model.StudentEmail <text>&middot;</text>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.RegistrationNumber))
+                    {
+                        @Model.RegistrationNumber <text>&middot;</text>
+                    }
+                    @Model.ExamTitle &middot; @Model.Status &middot; Score: @Model.TotalScore / @Model.MaxPossibleScore
+                </p>
             </div>
             <a asp-controller="Results" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light btn-sm">&larr; Back to results</a>
         </div>

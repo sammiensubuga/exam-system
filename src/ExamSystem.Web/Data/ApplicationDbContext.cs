@@ -14,6 +14,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Attempt> Attempts => Set<Attempt>();
     public DbSet<Answer> Answers => Set<Answer>();
     public DbSet<ProctorEvent> ProctorEvents => Set<ProctorEvent>();
+    public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
+    public DbSet<ExamEnrollment> ExamEnrollments => Set<ExamEnrollment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -39,9 +41,30 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                   .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasMany(e => e.Attempts)
-                  .WithOne(a => a.Exam)
-                  .HasForeignKey(a => a.ExamId)
+                 .WithOne(a => a.Exam)
+                 .HasForeignKey(a => a.ExamId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+            // Deleting an Exam cascades to its enrollment list too.
+            entity.HasMany(e => e.Enrollments)
+                  .WithOne(en => en.Exam)
+                  .HasForeignKey(en => en.ExamId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---- ExamEnrollment ----
+        builder.Entity<ExamEnrollment>(entity =>
+        {
+            // The same email can only be enrolled once per exam. Looked up by email
+            // every time a student tries to start an attempt, so an index here matters.
+            entity.HasIndex(en => new { en.ExamId, en.StudentEmail }).IsUnique();
+        });
+
+        // ---- StudentProfile ----
+        builder.Entity<StudentProfile>(entity =>
+        {
+            // One profile per user, enforced here rather than just assumed in code.
+            entity.HasIndex(p => p.UserId).IsUnique();
         });
 
         // ---- Question ----
