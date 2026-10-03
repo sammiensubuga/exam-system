@@ -190,15 +190,19 @@ namespace ExamSystem.Web.Data.Migrations
                     b.Property<int>("ExamId")
                         .HasColumnType("int");
 
+                    b.Property<string>("RegistrationNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("StudentEmail")
-                        .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ExamId", "StudentEmail")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[StudentEmail] IS NOT NULL");
 
                     b.ToTable("ExamEnrollments");
                 });

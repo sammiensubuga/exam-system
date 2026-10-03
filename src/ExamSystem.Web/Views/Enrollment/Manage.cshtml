@@ -1,0 +1,96 @@
+﻿@model ExamSystem.Web.Models.ManageEnrollmentViewModel
+
+@{
+    ViewData["Title"] = "Manage Enrollment";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>Manage Enrollment</h1>
+                <p class="page-subtitle">@Model.ExamTitle</p>
+            </div>
+            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light">Back to Exams</a>
+        </div>
+
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success">@success</div>
+        }
+
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <form asp-controller="Enrollment" asp-action="Save" method="post" class="mb-4">
+            <input type="hidden" name="examId" value="@Model.ExamId" />
+
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" id="enrollmentRestricted" name="enrollmentRestricted" value="true" @(Model.EnrollmentRestricted ? "checked" : "") />
+                <label class="form-check-label" for="enrollmentRestricted">
+                    Restrict this exam to only the students listed below
+                </label>
+            </div>
+            <p class="text-muted" style="margin-top: -8px; margin-bottom: 16px;">
+                When unchecked (default), anyone with the access code can enter.
+                When checked, a student must match by email or registration number to start an attempt, even with the correct code.
+            </p>
+
+            <div class="mb-3">
+                <label for="emailList" class="form-label">Enrolled student emails (paste, one per line)</label>
+                <textarea class="form-control" id="emailList" name="emailList" rows="10"
+                          placeholder="One email per line, e.g.&#10;jane@student.vu.edu&#10;john@student.vu.edu">@string.Join("\n", Model.Enrollments.Where(e => !string.IsNullOrEmpty(e.Email)).Select(e => e.Email))</textarea>
+                <small class="text-muted">One per line, or separated by commas/semicolons. Saving replaces the entire list below.</small>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save List</button>
+        </form>
+
+        <hr class="my-4" />
+
+        <form asp-controller="Enrollment" asp-action="UploadCsv" method="post" enctype="multipart/form-data" class="mb-4">
+            <input type="hidden" name="examId" value="@Model.ExamId" />
+            <input type="hidden" name="enrollmentRestricted" value="@Model.EnrollmentRestricted.ToString().ToLower()" />
+
+            <div class="mb-3">
+                <label for="csvFile" class="form-label">Or upload a class list (CSV)</label>
+                <input type="file" class="form-control" id="csvFile" name="csvFile" accept=".csv" />
+                <small class="text-muted">
+                    Header row required, with an <code>Email</code> and/or <code>RegistrationNumber</code> column.
+                    Uploading replaces the entire list below — the restriction checkbox above is kept as-is.
+                </small>
+            </div>
+
+            <button type="submit" class="btn btn-outline-light">Upload CSV</button>
+        </form>
+
+        @if (Model.Enrollments.Any())
+        {
+            <hr class="my-4" />
+            <h5>Currently enrolled (@Model.Enrollments.Count)</h5>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Email</th>
+                            <th>Registration Number</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model.Enrollments)
+                        {
+                            <tr>
+                                <td>@(e.Email ?? "—")</td>
+                                <td>@(e.RegistrationNumber ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+    </div>
+</div>

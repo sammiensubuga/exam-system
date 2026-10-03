@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ExamSystem.Web.Data;
 using ExamSystem.Web.Models;
+using ExamSystem.Web.Services;
 
 namespace ExamSystem.Web.Controllers;
 
@@ -12,8 +13,10 @@ namespace ExamSystem.Web.Controllers;
 public class ResultsController(
     ApplicationDbContext db,
     UserManager<IdentityUser> userManager,
-    IWebHostEnvironment env) : Controller
+    IBlobStorageService blobStorage) : Controller
 {
+    private const string SnapshotsContainer = "snapshots";
+
     // GET: /Results?examId=5
     public async Task<IActionResult> Index(int examId)
     {
@@ -199,15 +202,15 @@ public class ResultsController(
             return NotFound();
         }
 
-        var snapshotsRoot = Path.Combine(env.ContentRootPath, "App_Data", "snapshots");
-        var fullPath = Path.Combine(snapshotsRoot, Path.GetFileName(evt.SnapshotPath));
-        if (!System.IO.File.Exists(fullPath))
+        try
+        {
+            var url = await blobStorage.GetDownloadUrlAsync(SnapshotsContainer, evt.SnapshotPath, TimeSpan.FromMinutes(5));
+            return Redirect(url);
+        }
+        catch (FileNotFoundException)
         {
             return NotFound();
         }
-
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(fullPath, "image/jpeg");
     }
 
     // ---- Ownership ----

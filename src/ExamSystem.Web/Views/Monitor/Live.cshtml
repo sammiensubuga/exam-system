@@ -1,0 +1,77 @@
+﻿@{
+    ViewData["Title"] = "Live Monitoring";
+    var examId = ViewData["ExamId"];
+    var examTitle = ViewData["ExamTitle"];
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>Live Monitoring</h1>
+                <p class="page-subtitle">@examTitle</p>
+            </div>
+            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light">Back to Exams</a>
+        </div>
+
+        <p id="monitor-status" class="text-muted" style="margin-bottom: 1rem;">Loading active students…</p>
+
+        <div id="monitor-grid" class="monitor-grid"></div>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const examId = @Html.Raw(examId);
+        const grid = document.getElementById('monitor-grid');
+        const status = document.getElementById('monitor-status');
+
+        function tileHtml(row) {
+            const name = row.studentName || row.studentEmail;
+            const img = row.snapshotUrl
+                ? `<img src="${row.snapshotUrl}" alt="${name}" />`
+                : `<div class="monitor-tile-placeholder">Waiting for frame…</div>`;
+
+            const pct = row.severityThreshold > 0
+                ? Math.min(100, Math.round((row.severityScore / row.severityThreshold) * 100))
+                : 0;
+            const severityClass = pct >= 75 ? 'severity-high' : pct >= 40 ? 'severity-mid' : 'severity-low';
+
+            return `
+                <div class="monitor-tile">
+                    ${img}
+                    <div class="monitor-tile-label">
+                        <span class="monitor-tile-name">${name}</span>
+                        <span class="monitor-tile-severity ${severityClass}">${row.severityScore}/${row.severityThreshold}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function refresh() {
+            try {
+                const res = await fetch(`/Monitor/Feed/${examId}`);
+                if (!res.ok) throw new Error('Feed request failed');
+                const data = await res.json();
+
+                if (data.rows.length === 0) {
+                    grid.innerHTML = '';
+                    status.textContent = 'No students currently taking this exam.';
+                    status.style.display = 'block';
+                    return;
+                }
+
+                status.style.display = 'none';
+                grid.innerHTML = data.rows.map(tileHtml).join('');
+            } catch (err) {
+                status.textContent = 'Couldn\'t refresh — retrying…';
+                status.style.display = 'block';
+            }
+        }
+
+        refresh();
+        setInterval(refresh, 5000);
+    </script>
+}

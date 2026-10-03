@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ExamSystem.Web.Data;
 using ExamSystem.Web.Models;
+using ExamSystem.Web.Services;
 
 namespace ExamSystem.Web.Controllers;
 
@@ -12,14 +13,15 @@ namespace ExamSystem.Web.Controllers;
 public class ExamsController(
     ApplicationDbContext db,
     UserManager<IdentityUser> userManager,
-    IWebHostEnvironment env) : Controller
+    IBlobStorageService blobStorage) : Controller
 {
     private const long MaxPaperBytes = 10 * 1024 * 1024;      // 10 MB per paper
     private const long MaxRequestBytes = 12 * 1024 * 1024;    // a little headroom for the rest of the form
 
-    // Papers live OUTSIDE wwwroot, so nobody can fetch them by URL.
-    // They are only ever served through the Paper action below.
-    private string PaperRoot => Path.Combine(env.ContentRootPath, "App_Data", "papers");
+    // Papers live in a private Blob Storage container, not under wwwroot, so nobody
+    // can fetch them by URL. They are only ever served through the Paper action below,
+    // which issues a short-lived SAS link.
+    private const string PapersContainer = "papers";
 
     // GET: /Exams
     public async Task<IActionResult> Index()
@@ -92,13 +94,13 @@ public class ExamsController(
         }
         catch (DbUpdateException ex) when (IsAccessCodeViolation(ex))
         {
-            DeletePaperFile(savedPaper);
+            await DeletePaperFileAsync(savedPaper);
             ModelState.AddModelError(nameof(model.AccessCode), "That access code is already in use. Choose a different one.");
             return View(model);
         }
         catch
         {
-            DeletePaperFile(savedPaper); // don't leave an orphaned file behind
+            await DeletePaperFileAsync(savedPaper); // don't leave an orphaned blob behind
             throw;
         }
 
@@ -194,20 +196,20 @@ public class ExamsController(
         }
         catch (DbUpdateException ex) when (IsAccessCodeViolation(ex))
         {
-            DeletePaperFile(newPaper);
+            await DeletePaperFileAsync(newPaper);
             ModelState.AddModelError(nameof(model.AccessCode), "That access code is already in use. Choose a different one.");
             return View(model);
         }
         catch
         {
-            DeletePaperFile(newPaper);
+            await DeletePaperFileAsync(newPaper);
             throw;
         }
 
-        // The database now points at the new state, so the old file can go.
+        // The database now points at the new state, so the old blob can go.
         if (oldPaper != null && oldPaper != exam.PaperPath)
         {
-            DeletePaperFile(oldPaper);
+            await DeletePaperFileAsync(oldPaper);
         }
 
         return RedirectToAction(nameof(Index));
@@ -241,7 +243,7 @@ public class ExamsController(
         db.Exams.Remove(exam);
         await db.SaveChangesAsync();
 
-        DeletePaperFile(paper);
+        await DeletePaperFileAsync(paper);
 
         return RedirectToAction(nameof(Index));
     }
@@ -310,14 +312,15 @@ public class ExamsController(
             return NotFound();
         }
 
-        var fullPath = Path.Combine(PaperRoot, Path.GetFileName(exam.PaperPath));
-        if (!System.IO.File.Exists(fullPath))
+        try
+        {
+            var url = await blobStorage.GetDownloadUrlAsync(PapersContainer, exam.PaperPath, TimeSpan.FromMinutes(5));
+            return Redirect(url);
+        }
+        catch (FileNotFoundException)
         {
             return NotFound();
         }
-
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(fullPath, "application/pdf");
     }
 
     // ---- Ownership ----
@@ -387,18 +390,15 @@ public class ExamsController(
     // which rules out path tricks like "..\..\something".
     private async Task<string> SavePaperAsync(IFormFile file)
     {
-        Directory.CreateDirectory(PaperRoot);
-
         var storedName = Guid.NewGuid().ToString("N") + ".pdf";
-        var fullPath = Path.Combine(PaperRoot, storedName);
 
-        await using var target = System.IO.File.Create(fullPath);
-        await file.CopyToAsync(target);
+        await using var stream = file.OpenReadStream();
+        await blobStorage.UploadAsync(PapersContainer, storedName, stream, "application/pdf");
 
         return storedName;
     }
 
-    private void DeletePaperFile(string? storedName)
+    private async Task DeletePaperFileAsync(string? storedName)
     {
         if (string.IsNullOrEmpty(storedName))
         {
@@ -407,15 +407,11 @@ public class ExamsController(
 
         try
         {
-            var fullPath = Path.Combine(PaperRoot, Path.GetFileName(storedName));
-            if (System.IO.File.Exists(fullPath))
-            {
-                System.IO.File.Delete(fullPath);
-            }
+            await blobStorage.DeleteAsync(PapersContainer, storedName);
         }
-        catch (IOException)
+        catch (Exception)
         {
-            // A leftover file is harmless. Failing the whole request over it would be worse.
+            // A leftover blob is harmless. Failing the whole request over it would be worse.
         }
     }
 

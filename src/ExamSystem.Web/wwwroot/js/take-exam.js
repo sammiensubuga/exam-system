@@ -203,9 +203,38 @@
         }
     }
 
+    // Sends a plain "what do you look like right now" frame for the teacher's live
+    // monitoring grid. Entirely separate from reportProctorEvent above: no event type,
+    // no severity scoring, no DB row — the server just overwrites one blob per attempt.
+    // A failed send here is never shown to the student; it only means the teacher's
+    // grid tile goes stale until the next successful one.
+    async function sendLiveSnapshot() {
+        if (!tokenFieldExists()) return;
+
+        var snapshotBlob = await captureSnapshotBlob();
+        if (!snapshotBlob) return;
+
+        try {
+            var body = new FormData();
+            body.append('attemptId', attemptId);
+            body.append('snapshot', snapshotBlob, 'live.jpg');
+
+            await fetch('/Attempts/LiveSnapshot', {
+                method: 'POST',
+                headers: {
+                    'RequestVerificationToken': getToken()
+                },
+                body: body
+            });
+        } catch (err) {
+            // Silently skipped — see comment above.
+        }
+    }
+
     var proctorVideo = document.getElementById('proctor-video');
     var proctorStatusEl = document.getElementById('proctor-status');
     var proctorTickHandle = null;
+    var liveSnapshotTickHandle = null;
     var proctorMonitor = null;
 
     async function startProctoring() {
@@ -238,10 +267,16 @@
                 proctorStatusEl.textContent = detections.length === 1 ? 'Monitoring active' : 'Checking...';
             }
         }, 1500); // matches the spike's polling interval: check every 1.5s, not every frame
+
+        // Separate, slower cadence for the teacher's live view — this has nothing to do
+        // with flagging, so it doesn't need to run anywhere near as often as the face check.
+        sendLiveSnapshot();
+        liveSnapshotTickHandle = setInterval(sendLiveSnapshot, 5000);
     }
 
     function stopProctoring() {
         if (proctorTickHandle) clearInterval(proctorTickHandle);
+        if (liveSnapshotTickHandle) clearInterval(liveSnapshotTickHandle);
         if (proctorVideo && proctorVideo.srcObject) {
             proctorVideo.srcObject.getTracks().forEach(function (track) { track.stop(); });
         }

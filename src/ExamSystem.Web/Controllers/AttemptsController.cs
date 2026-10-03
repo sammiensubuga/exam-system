@@ -13,8 +13,12 @@ namespace ExamSystem.Web.Controllers;
 public class AttemptsController(
     ApplicationDbContext db,
     UserManager<IdentityUser> userManager,
-    IWebHostEnvironment env) : Controller
+    IBlobStorageService blobStorage) : Controller
 {
+    private const string PapersContainer = "papers";
+    private const string SnapshotsContainer = "snapshots";
+    private const string LiveSnapshotsContainer = "live-snapshots";
+
     // GET: /Attempts/Enter
     public IActionResult Enter()
     {
@@ -237,15 +241,15 @@ public class AttemptsController(
             return NotFound();
         }
 
-        var papersRoot = Path.Combine(env.ContentRootPath, "App_Data", "papers");
-        var fullPath = Path.Combine(papersRoot, Path.GetFileName(attempt.Exam.PaperPath));
-        if (!System.IO.File.Exists(fullPath))
+        try
+        {
+            var url = await blobStorage.GetDownloadUrlAsync(PapersContainer, attempt.Exam.PaperPath, TimeSpan.FromMinutes(5));
+            return Redirect(url);
+        }
+        catch (FileNotFoundException)
         {
             return NotFound();
         }
-
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(fullPath, "application/pdf");
     }
 
     // POST: /Attempts/Save
@@ -355,12 +359,11 @@ public class AttemptsController(
     }
 
     private const long MaxSnapshotBytes = 2 * 1024 * 1024; // 2 MB is plenty for one JPEG frame
-    private string SnapshotsRoot => Path.Combine(env.ContentRootPath, "App_Data", "snapshots");
 
     // POST: /Attempts/ProctorEvent
     // The browser reports what it saw, and may include one still frame as evidence.
     // This endpoint decides what happens as a result: it scores the event, saves the
-    // frame to disk if one was sent, and if the running total crosses the exam's
+    // frame to blob storage if one was sent, and if the running total crosses the exam's
     // threshold, it terminates the attempt right here. The browser never makes that call itself.
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -432,6 +435,43 @@ public class AttemptsController(
         });
     }
 
+    private const long MaxLiveSnapshotBytes = 1 * 1024 * 1024; // smaller cap: frequent, low-stakes frames
+
+    // POST: /Attempts/LiveSnapshot
+    // A lightweight "what does this student look like right now" frame, separate from
+    // the evidence log above. Always overwrites the same blob per attempt — nothing here
+    // is kept permanently, and no ProctorEvent row is created. This is purely what the
+    // teacher's live monitoring grid reads from.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxLiveSnapshotBytes + 4096)]
+    public async Task<IActionResult> LiveSnapshot(int attemptId, IFormFile? snapshot)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId);
+        if (attempt == null || attempt.Status != AttemptStatus.InProgress)
+        {
+            return NotFound();
+        }
+
+        if (snapshot == null || snapshot.Length == 0 || snapshot.Length > MaxLiveSnapshotBytes)
+        {
+            return BadRequest();
+        }
+
+        if (!string.Equals(snapshot.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest();
+        }
+
+        // Fixed name per attempt: every upload overwrites the one before it.
+        var blobName = $"{attemptId}.jpg";
+
+        await using var stream = snapshot.OpenReadStream();
+        await blobStorage.UploadAsync(LiveSnapshotsContainer, blobName, stream, "image/jpeg");
+
+        return Ok();
+    }
+
     // Stored as a fresh GUID filename, same pattern as question papers: the browser's
     // own filename is never trusted or written to disk. A missing, oversized, or
     // non-image snapshot just means the event is logged with no photo, never an error
@@ -448,13 +488,10 @@ public class AttemptsController(
             return null;
         }
 
-        Directory.CreateDirectory(SnapshotsRoot);
-
         var storedName = Guid.NewGuid().ToString("N") + ".jpg";
-        var fullPath = Path.Combine(SnapshotsRoot, storedName);
 
-        await using var target = System.IO.File.Create(fullPath);
-        await snapshot.CopyToAsync(target);
+        await using var stream = snapshot.OpenReadStream();
+        await blobStorage.UploadAsync(SnapshotsContainer, storedName, stream, "image/jpeg");
 
         return storedName;
     }
@@ -581,6 +618,30 @@ public class AttemptsController(
         if (existing != null)
         {
             return new Lookup(exam, existing, null);
+        }
+
+        // Restriction check. An existing attempt (above) always bypasses this: a student who
+        // already started before being removed from the list can still reach their own attempt.
+        if (exam.EnrollmentRestricted)
+        {
+            var student = await userManager.GetUserAsync(User);
+            var studentEmail = student?.Email?.ToLowerInvariant();
+
+            // No stored RegistrationNumber on IdentityUser directly — matched via StudentProfile.
+            var studentProfile = await db.StudentProfiles.FirstOrDefaultAsync(p => p.UserId == studentId);
+            var studentReg = studentProfile?.RegistrationNumber?.Trim();
+
+            var isEnrolled = await db.ExamEnrollments.AnyAsync(en =>
+                en.ExamId == exam.Id
+                && (
+                    (studentEmail != null && en.StudentEmail != null && en.StudentEmail.ToLower() == studentEmail)
+                    || (studentReg != null && en.RegistrationNumber != null && en.RegistrationNumber == studentReg)
+                ));
+
+            if (!isEnrolled)
+            {
+                return new Lookup(exam, null, "You are not enrolled for this exam. Contact your teacher if you believe this is a mistake.");
+            }
         }
 
         var now = DateTime.Now;

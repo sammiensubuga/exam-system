@@ -655,7 +655,9 @@ main:has(> .auth-wrapper) {
     display: flex;
     gap: 0.5rem;
     justify-content: flex-end;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    max-width: 360px;
+    margin-left: auto;
 }
 
 .exam-table .btn {
@@ -664,11 +666,9 @@ main:has(> .auth-wrapper) {
     white-space: nowrap;
 }
 
-.exam-table td:last-child {
-    white-space: nowrap;
-    width: 1%;
+.exam-table .title-cell {
+    min-width: 220px;
 }
-
 /* ---- Question form ---- */
 .option-row {
     display: flex;
@@ -1039,4 +1039,78 @@ textarea.answer-input {
     .sheet-form p {
         color: #6b7280;
         font-size: 0.9rem;
+    }
+
+/* ---- Live monitoring grid ---- */
+.monitor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.monitor-tile {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+    .monitor-tile img {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        display: block;
+        background-color: #1a1d26;
+    }
+
+.monitor-tile-placeholder {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f3f4f6;
+    color: #9ca3af;
+    font-size: 0.85rem;
+}
+
+.monitor-tile-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.6rem 0.75rem;
+}
+
+.monitor-tile-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #1f2937;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.monitor-tile-severity {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+    margin-left: 0.5rem;
+}
+
+    .monitor-tile-severity.severity-low {
+        background-color: #dcfce7;
+        color: #16a34a;
+    }
+
+    .monitor-tile-severity.severity-mid {
+        background-color: #fef3c7;
+        color: #b45309;
+    }
+
+    .monitor-tile-severity.severity-high {
+        background-color: #fee2e2;
+        color: #dc2626;
     }
