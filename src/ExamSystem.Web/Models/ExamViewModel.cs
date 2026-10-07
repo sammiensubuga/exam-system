@@ -35,6 +35,16 @@ public class ExamViewModel
     [DataType(DataType.DateTime)]
     public DateTime EndsAt { get; set; } = DateTime.Now.AddHours(1);
 
+    // Carries the real UTC instant alongside the visible local-looking StartsAt/EndsAt
+    // above. JavaScript fills these in right before submit (local -> UTC) and right
+    // after page load on Edit (UTC -> local, into the visible fields). The server reads
+    // these two for the value it actually persists; StartsAt/EndsAt above exist only so
+    // the existing required/range validation and the visible inputs have something to
+    // bind to. Never required: a client with JavaScript disabled still works, just with
+    // the old local-time-only behavior as a fallback.
+    public string? StartsAtUtc { get; set; }
+    public string? EndsAtUtc { get; set; }
+
     [Display(Name = "Proctoring enabled")]
     public bool ProctoringEnabled { get; set; }
 

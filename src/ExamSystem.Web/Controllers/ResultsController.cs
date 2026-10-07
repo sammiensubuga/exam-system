@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Text;
+
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -26,43 +28,53 @@ public class ResultsController(
             return NotFound();
         }
 
-        var maxPossible = await db.Questions.Where(q => q.ExamId == examId).SumAsync(q => q.Points);
-
-        var attempts = await db.Attempts
-            .Where(a => a.ExamId == examId)
-            .Include(a => a.Student)
-            .Include(a => a.Answers)
-            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
-            .ToListAsync();
-
-        // One query for every profile in this list, rather than one query per row.
-        var studentIds = attempts.Select(a => a.StudentId).Distinct().ToList();
-        var profiles = await db.StudentProfiles
-            .Where(p => studentIds.Contains(p.UserId))
-            .ToDictionaryAsync(p => p.UserId);
-
-        var rows = attempts.Select(a =>
-        {
-            profiles.TryGetValue(a.StudentId, out var profile);
-
-            return new AttemptSummaryViewModel
-            {
-                AttemptId = a.Id,
-                StudentEmail = a.Student?.Email ?? "(unknown)",
-                StudentName = profile?.FullName,
-                RegistrationNumber = profile?.RegistrationNumber,
-                Status = a.Status,
-                SubmittedAt = a.SubmittedAt,
-                TotalScore = a.TotalScore,
-                MaxPossibleScore = maxPossible,
-                HasUngradedShortAnswers = a.Answers.Any(ans => !ans.IsGraded)
-            };
-        }).ToList();
+        var rows = await BuildSummaryRowsAsync(exam);
 
         ViewData["ExamId"] = exam.Id;
         ViewData["ExamTitle"] = exam.Title;
+        ViewData["ResultsReleased"] = exam.ResultsReleased;
 
         return View(rows);
+    }
+
+    // GET: /Results/ExportCsv?examId=5
+    // A plain, spreadsheet-ready report: one row per attempt, same data as the Index
+    // table. No photos or per-question detail — this is the "give me a list" report,
+    // not a replacement for reviewing an individual attempt.
+    public async Task<IActionResult> ExportCsv(int examId)
+    {
+        var exam = await GetOwnedExamAsync(examId);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        var rows = await BuildSummaryRowsAsync(exam);
+
+        var csv = new StringBuilder();
+        csv.AppendLine(string.Join(",", new[]
+        {
+            "Student Name", "Email", "Registration Number", "Status", "Submitted At", "Score", "Max Score"
+        }.Select(CsvEscape)));
+
+        foreach (var row in rows)
+        {
+            csv.AppendLine(string.Join(",", new[]
+            {
+                row.StudentName ?? "",
+                row.StudentEmail,
+                row.RegistrationNumber ?? "",
+                row.Status.ToString(),
+                row.SubmittedAt?.ToString("yyyy-MM-dd HH:mm") ?? "",
+                row.TotalScore.ToString(),
+                row.MaxPossibleScore.ToString()
+            }.Select(CsvEscape)));
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(csv.ToString());
+        var fileName = $"{SanitizeFileName(exam.Title)}-results.csv";
+
+        return File(bytes, "text/csv", fileName);
     }
 
     // GET: /Results/Attempt/12  (12 is the attempt id)
@@ -166,7 +178,7 @@ public class ResultsController(
         var answer = attempt.Answers.FirstOrDefault(a => a.QuestionId == questionId);
         if (answer == null)
         {
-            answer = new Answer { AttemptId = attemptId, QuestionId = questionId, SavedAt = DateTime.Now };
+            answer = new Answer { AttemptId = attemptId, QuestionId = questionId, SavedAt = DateTime.UtcNow };
             db.Answers.Add(answer);
         }
 
@@ -183,7 +195,48 @@ public class ResultsController(
         attempt.TotalScore = allAnswers.Where(a => a.IsGraded).Sum(a => a.PointsAwarded ?? 0);
 
         await db.SaveChangesAsync();
+
+        TempData["Success"] = $"Grade saved for Q{question.Order}: {points} / {question.Points} pts.";
         return RedirectToAction(nameof(Attempt), new { id = attemptId });
+    }
+
+    // POST: /Results/ReleaseResults
+    // Flips the one flag that unlocks the student-facing Result page for every attempt
+    // on this exam. Nothing else changes: grading, scores, and the proctoring log are
+    // all exactly as they were — this just decides whether a student can see them yet.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReleaseResults(int examId)
+    {
+        var exam = await GetOwnedExamAsync(examId);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        exam.ResultsReleased = true;
+        await db.SaveChangesAsync();
+
+        TempData["Success"] = "Results released — students can now see their scores.";
+        return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    // POST: /Results/UnreleaseResults
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UnreleaseResults(int examId)
+    {
+        var exam = await GetOwnedExamAsync(examId);
+        if (exam == null)
+        {
+            return NotFound();
+        }
+
+        exam.ResultsReleased = false;
+        await db.SaveChangesAsync();
+
+        TempData["Success"] = "Results hidden from students again.";
+        return RedirectToAction(nameof(Index), new { examId });
     }
 
     // GET: /Results/Snapshot/44  (44 is the ProctorEvent id, not the attempt id or a filename)
@@ -268,5 +321,60 @@ public class ResultsController(
             .Include(a => a.Student)
             .Include(a => a.Answers)
             .FirstOrDefaultAsync(a => a.Id == id && a.Exam!.TeacherId == teacherId);
+    }
+
+    // Shared by Index and ExportCsv, so the on-screen table and the downloaded file
+    // always agree with each other — same query, same shape, just rendered differently.
+    private async Task<List<AttemptSummaryViewModel>> BuildSummaryRowsAsync(Exam exam)
+    {
+        var maxPossible = await db.Questions.Where(q => q.ExamId == exam.Id).SumAsync(q => q.Points);
+
+        var attempts = await db.Attempts
+            .Where(a => a.ExamId == exam.Id)
+            .Include(a => a.Student)
+            .Include(a => a.Answers)
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .ToListAsync();
+
+        var studentIds = attempts.Select(a => a.StudentId).Distinct().ToList();
+        var profiles = await db.StudentProfiles
+            .Where(p => studentIds.Contains(p.UserId))
+            .ToDictionaryAsync(p => p.UserId);
+
+        return attempts.Select(a =>
+        {
+            profiles.TryGetValue(a.StudentId, out var profile);
+
+            return new AttemptSummaryViewModel
+            {
+                AttemptId = a.Id,
+                StudentEmail = a.Student?.Email ?? "(unknown)",
+                StudentName = profile?.FullName,
+                RegistrationNumber = profile?.RegistrationNumber,
+                Status = a.Status,
+                SubmittedAt = a.SubmittedAt,
+                TotalScore = a.TotalScore,
+                MaxPossibleScore = maxPossible,
+                HasUngradedShortAnswers = a.Answers.Any(ans => !ans.IsGraded)
+            };
+        }).ToList();
+    }
+
+    // Wraps a CSV field in quotes and escapes any embedded quotes, only when needed —
+    // keeps the common case (plain names, no commas) readable in the raw file.
+    private static string CsvEscape(string value)
+    {
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+        {
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+        return value;
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Where(c => !invalid.Contains(c)).ToArray()).Trim();
+        return string.IsNullOrEmpty(cleaned) ? "exam" : cleaned;
     }
 }

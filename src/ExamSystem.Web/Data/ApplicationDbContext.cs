@@ -16,6 +16,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ProctorEvent> ProctorEvents => Set<ProctorEvent>();
     public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
     public DbSet<ExamEnrollment> ExamEnrollments => Set<ExamEnrollment>();
+    public DbSet<AttemptMessage> AttemptMessages => Set<AttemptMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -89,7 +90,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                   .HasForeignKey(a => a.StudentId)
                   .OnDelete(DeleteBehavior.Restrict);
 
-            // Deleting an Attempt cascades to its Answers and ProctorEvents.
+            // Deleting an Attempt cascades to its Answers, ProctorEvents, and Messages.
             entity.HasMany(a => a.Answers)
                   .WithOne(ans => ans.Attempt)
                   .HasForeignKey(ans => ans.AttemptId)
@@ -99,6 +100,20 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                   .WithOne(pe => pe.Attempt)
                   .HasForeignKey(pe => pe.AttemptId)
                   .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(a => a.Messages)
+                  .WithOne(m => m.Attempt)
+                  .HasForeignKey(m => m.AttemptId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---- AttemptMessage ----
+        builder.Entity<AttemptMessage>(entity =>
+        {
+            // Polled by both sides on (AttemptId, SentAt) — "give me everything
+            // after the last message I already have" — so this composite index
+            // keeps that query cheap even once a thread has a lot of messages.
+            entity.HasIndex(m => new { m.AttemptId, m.SentAt });
         });
 
         // ---- Answer ----

@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Globalization;
+
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -70,8 +72,8 @@ public class ExamsController(
             TeacherId = teacherId,
             AccessCode = model.AccessCode,
             DurationMinutes = model.DurationMinutes,
-            StartsAt = model.StartsAt,
-            EndsAt = model.EndsAt,
+            StartsAt = ResolveUtc(model.StartsAtUtc, model.StartsAt),
+            EndsAt = ResolveUtc(model.EndsAtUtc, model.EndsAt),
             ProctoringEnabled = model.ProctoringEnabled,
             SeverityThreshold = model.SeverityThreshold,
             IsPublished = false,
@@ -125,6 +127,11 @@ public class ExamsController(
             DurationMinutes = exam.DurationMinutes,
             StartsAt = exam.StartsAt,
             EndsAt = exam.EndsAt,
+            // Carries the real stored instant to the browser so exam-form.js can convert
+            // it to this teacher's own local time for display, instead of showing the
+            // server's clock (UTC on Azure) as if it were local.
+            StartsAtUtc = DateTime.SpecifyKind(exam.StartsAt, DateTimeKind.Utc).ToString("o"),
+            EndsAtUtc = DateTime.SpecifyKind(exam.EndsAt, DateTimeKind.Utc).ToString("o"),
             ProctoringEnabled = exam.ProctoringEnabled,
             SeverityThreshold = exam.SeverityThreshold,
             PaperFileName = exam.PaperFileName
@@ -170,8 +177,8 @@ public class ExamsController(
         exam.Description = model.Description;
         exam.AccessCode = model.AccessCode;
         exam.DurationMinutes = model.DurationMinutes;
-        exam.StartsAt = model.StartsAt;
-        exam.EndsAt = model.EndsAt;
+        exam.StartsAt = ResolveUtc(model.StartsAtUtc, model.StartsAt);
+        exam.EndsAt = ResolveUtc(model.EndsAtUtc, model.EndsAt);
         exam.ProctoringEnabled = model.ProctoringEnabled;
         exam.SeverityThreshold = model.SeverityThreshold;
 
@@ -265,7 +272,7 @@ public class ExamsController(
             return RedirectToAction(nameof(Index));
         }
 
-        if (exam.EndsAt <= DateTime.Now)
+        if (exam.EndsAt <= DateTime.UtcNow)
         {
             TempData["Error"] = "This exam's window has already ended. Edit the dates before publishing.";
             return RedirectToAction(nameof(Index));
@@ -383,6 +390,21 @@ public class ExamsController(
         ex.InnerException is Microsoft.Data.SqlClient.SqlException sql
         && sql.Number is 2601 or 2627
         && sql.Message.Contains("IX_Exams_AccessCode");
+
+    // Prefers the real UTC instant the browser computed (StartsAtUtc/EndsAtUtc, an ISO
+    // string with a trailing Z). Falls back to treating the plain model value as already
+    // UTC if JavaScript didn't run (e.g. disabled) — not perfectly correct in that case,
+    // but no worse than the behavior before this fix, and keeps the form usable either way.
+    private static DateTime ResolveUtc(string? utcIso, DateTime fallbackLocal)
+    {
+        if (!string.IsNullOrEmpty(utcIso)
+            && DateTime.TryParse(utcIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            return DateTime.SpecifyKind(parsed.ToUniversalTime(), DateTimeKind.Utc);
+        }
+
+        return DateTime.SpecifyKind(fallbackLocal, DateTimeKind.Utc);
+    }
 
     // ---- File handling ----
 

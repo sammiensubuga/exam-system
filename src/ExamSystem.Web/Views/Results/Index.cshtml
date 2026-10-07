@@ -14,7 +14,26 @@
                 <h1>Results</h1>
                 <p class="page-subtitle">@examTitle &middot; @Model.Count attempt(s)</p>
             </div>
-            <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to Exams</a>
+            <div style="display: flex; gap: 0.5rem;">
+                @{ var released = (bool)ViewData["ResultsReleased"]!; }
+                @if (released)
+                {
+                    <form asp-controller="Results" asp-action="UnreleaseResults" asp-route-examId="@examId" method="post">
+                        <button type="submit" class="btn btn-outline-light btn-sm">Hide results from students</button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-controller="Results" asp-action="ReleaseResults" asp-route-examId="@examId" method="post">
+                        <button type="submit" class="btn btn-primary btn-sm">Release results to students</button>
+                    </form>
+                }
+                @if (Model.Any())
+                {
+                    <a asp-controller="Results" asp-action="ExportCsv" asp-route-examId="@examId" class="btn btn-outline-light btn-sm">Export CSV</a>
+                }
+                <a asp-controller="Exams" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to Exams</a>
+            </div>
         </div>
 
         @if (!Model.Any())

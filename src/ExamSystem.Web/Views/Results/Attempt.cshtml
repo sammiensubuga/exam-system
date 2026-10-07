@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Attempt Review";
+    var pct = Model.MaxPossibleScore > 0 ? (int)Math.Round(100.0 * Model.TotalScore / Model.MaxPossibleScore) : 0;
 }
 
 <div class="app-page">
@@ -19,10 +20,35 @@
                     {
                         @Model.RegistrationNumber <text>&middot;</text>
                     }
-                    @Model.ExamTitle &middot; @Model.Status &middot; Score: @Model.TotalScore / @Model.MaxPossibleScore
+                    @Model.ExamTitle &middot; @Model.Status
                 </p>
             </div>
             <a asp-controller="Results" asp-action="Index" asp-route-examId="@Model.ExamId" class="btn btn-outline-light btn-sm">&larr; Back to results</a>
+        </div>
+
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success">@success</div>
+        }
+
+        <div class="score-summary">
+            <div class="score-summary-main">
+                <span class="score-summary-value">@Model.TotalScore / @Model.MaxPossibleScore</span>
+                <span class="score-summary-pct">@pct%</span>
+            </div>
+            @if (Model.ProctorEvents.Any())
+            {
+                <div class="score-summary-stat">
+                    <span class="score-summary-stat-label">Proctoring severity</span>
+                    <span class="score-summary-stat-value">@Model.SeverityScore</span>
+                </div>
+            }
+            @if (Model.Questions.Any(q => !q.IsGraded))
+            {
+                <div class="score-summary-stat">
+                    <span class="badge-needs-grading">@Model.Questions.Count(q => !q.IsGraded) ungraded</span>
+                </div>
+            }
         </div>
 
         @if (Model.Status == ExamSystem.Web.Models.AttemptStatus.ProctorTerminated)
@@ -112,6 +138,10 @@
                         <label>Award points (0&ndash;@q.Points):</label>
                         <input type="number" name="points" min="0" max="@q.Points" value="@(q.PointsAwarded ?? 0)" class="form-control" style="max-width: 100px; display: inline-block;" />
                         <button type="submit" class="btn btn-sm btn-primary">Save grade</button>
+                        @if (q.IsGraded)
+                        {
+                            <span class="grade-saved-tag">&#10003; Graded</span>
+                        }
                     </form>
                 }
                 else

@@ -98,7 +98,7 @@
                             <div class="d-flex gap-2">
                                 <a asp-controller="Questions" asp-action="Edit" asp-route-id="@q.Id" class="btn btn-sm btn-outline-light">Edit</a>
                                 <form asp-controller="Questions" asp-action="Delete" asp-route-id="@q.Id" method="post"
-                                      onsubmit="return confirm('Delete this question and its options?');">
+                                   class="confirm-submit" data-confirm-message="Delete this question and its options?">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                                 </form>
                             </div>

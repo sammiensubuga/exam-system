@@ -138,13 +138,78 @@
                     saveAnswer(questionId, 'questionId=' + encodeURIComponent(questionId) + '&textAnswer=' + encodeURIComponent(textarea.value));
                 }, 1200); // wait for a pause in typing, rather than saving on every keystroke
             });
+
+            wireSpeechToText(textarea);
+        });
+    }
+
+    // Adds a dictation button next to a short-answer textarea, using the browser's
+    // built-in Speech Recognition API. Only Chrome and Edge support this reliably
+    // (Firefox and Safari don't, or only partially) — so on an unsupported browser
+    // this quietly does nothing rather than showing a button that would just fail.
+    function wireSpeechToText(textarea) {
+        var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognitionCtor) return;
+
+        var micBtn = document.createElement('button');
+        micBtn.type = 'button';
+        micBtn.className = 'mic-btn';
+        micBtn.setAttribute('aria-label', 'Answer by voice');
+        micBtn.innerHTML = '&#127908;'; // microphone emoji, no external icon dependency
+        textarea.insertAdjacentElement('afterend', micBtn);
+
+        var recognition = new SpeechRecognitionCtor();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = 'en-US';
+
+        var listening = false;
+
+        recognition.onresult = function (event) {
+            var transcript = '';
+            for (var i = event.resultIndex; i < event.results.length; i++) {
+                transcript += event.results[i][0].transcript;
+            }
+            if (!transcript) return;
+
+            var needsSpace = textarea.value.length > 0 && !/\s$/.test(textarea.value);
+            textarea.value += (needsSpace ? ' ' : '') + transcript.trim();
+
+            // Fires the same 'input' listener that drives autosave, so a dictated
+            // answer gets saved exactly like a typed one.
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+
+        recognition.onerror = function () {
+            listening = false;
+            micBtn.classList.remove('mic-btn-active');
+        };
+
+        recognition.onend = function () {
+            listening = false;
+            micBtn.classList.remove('mic-btn-active');
+        };
+
+        micBtn.addEventListener('click', function () {
+            if (listening) {
+                recognition.stop();
+                return;
+            }
+            try {
+                recognition.start();
+                listening = true;
+                micBtn.classList.add('mic-btn-active');
+            } catch (err) {
+                // Already running, or mic permission denied — either way, nothing to recover here.
+            }
         });
     }
 
     function wireSubmitButton() {
         if (!submitBtn) return;
-        submitBtn.addEventListener('click', function () {
-            if (confirm('Submit your exam now? You will not be able to change any answers after this.')) {
+        submitBtn.addEventListener('click', async function () {
+            var ok = await appConfirm('Submit your exam now? You will not be able to change any answers after this.');
+            if (ok) {
                 submitExam('Submitting your exam...');
             }
         });
@@ -306,6 +371,90 @@
                 saveStatus.className = 'save-status';
             }
         }, 2500);
+    }
+
+        // ---- Chat with teacher ----
+    var chatToggle = document.getElementById('chat-toggle');
+    var chatPanel = document.getElementById('chat-panel');
+    var chatClose = document.getElementById('chat-close');
+    var chatMessages = document.getElementById('chat-messages');
+    var chatForm = document.getElementById('chat-form');
+    var chatInput = document.getElementById('chat-input');
+    var chatUnreadBadge = document.getElementById('chat-unread-badge');
+    var chatLastId = 0;
+    var chatUnseenWhileClosed = 0;
+    var chatPollHandle = null;
+
+    function renderChatMessage(m) {
+        var row = document.createElement('div');
+        row.className = 'chat-message ' + (m.fromTeacher ? 'chat-message-teacher' : 'chat-message-student');
+        row.textContent = m.text;
+        chatMessages.appendChild(row);
+    }
+
+    async function pollChat() {
+        try {
+            var res = await fetch('/Attempts/Messages?attemptId=' + encodeURIComponent(attemptId) + '&afterId=' + chatLastId);
+            if (!res.ok) return;
+            var data = await res.json();
+            if (data.length === 0) return;
+
+            data.forEach(function (m) {
+                renderChatMessage(m);
+                chatLastId = m.id;
+                if (m.fromTeacher && chatPanel.style.display === 'none') {
+                    chatUnseenWhileClosed++;
+                }
+            });
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            if (chatUnseenWhileClosed > 0) {
+                chatUnreadBadge.textContent = chatUnseenWhileClosed;
+                chatUnreadBadge.style.display = 'inline-block';
+            }
+        } catch (err) {
+            // A missed poll just means the next one picks it up.
+        }
+    }
+
+    if (chatToggle) {
+        chatToggle.addEventListener('click', function () {
+            var isOpen = chatPanel.style.display !== 'none';
+            chatPanel.style.display = isOpen ? 'none' : 'flex';
+            if (!isOpen) {
+                chatUnseenWhileClosed = 0;
+                chatUnreadBadge.style.display = 'none';
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+        });
+
+        chatClose.addEventListener('click', function () {
+            chatPanel.style.display = 'none';
+        });
+
+        chatForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var text = chatInput.value.trim();
+            if (!text || !tokenFieldExists()) return;
+
+            chatInput.value = '';
+            try {
+                await fetch('/Attempts/SendMessage', {
+                    method: 'POST',
+                    headers: {
+                        'RequestVerificationToken': getToken(),
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: 'attemptId=' + encodeURIComponent(attemptId) + '&text=' + encodeURIComponent(text)
+                });
+                pollChat();
+            } catch (err) {
+                // The next poll will still pick up anything that actually landed.
+            }
+        });
+
+        pollChat();
+        chatPollHandle = setInterval(pollChat, 4000);
     }
 
     if (status === 'InProgress') {

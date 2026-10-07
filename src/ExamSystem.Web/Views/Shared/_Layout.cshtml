@@ -1,9 +1,12 @@
-﻿<!DOCTYPE html>
+﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Uexam</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
@@ -17,11 +20,7 @@
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-
+                         <ul class="navbar-nav flex-grow-1">
                         @if (User.IsInRole("Teacher"))
                         {
                             <li class="nav-item">
@@ -36,9 +35,12 @@
                             </li>
                         }
 
-                        <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
+                        @if (!User.IsInRole("Teacher") && !User.IsInRole("Student"))
+                        {
+                            <li class="nav-item"><a class="nav-link" href="/#how-it-works">How it works</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/#features">Features</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/#faq">FAQ</a></li>
+                        }
                     </ul>
                     <partial name="_LoginPartial" />
                 </div>
@@ -59,6 +61,22 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/greeting.js" asp-append-version="true"></script>
+    <script src="~/js/greeting.js" asp-append-version="true"></script>
+<script src="~/js/demo-clock.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    <div class="modal fade" id="appConfirmModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-body">
+                    <p id="appConfirmMessage" class="mb-0"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" id="appConfirmCancel">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="appConfirmOk">Confirm</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

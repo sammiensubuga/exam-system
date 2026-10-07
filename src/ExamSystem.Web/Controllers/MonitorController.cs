@@ -81,6 +81,9 @@ public class MonitorController(
                 // No frame captured yet for this attempt — tile shows a placeholder instead.
             }
 
+            var unreadCount = await db.AttemptMessages
+                .CountAsync(m => m.AttemptId == attempt.Id && !m.FromTeacher && !m.Read);
+
             rows.Add(new
             {
                 attemptId = attempt.Id,
@@ -88,11 +91,81 @@ public class MonitorController(
                 studentEmail = attempt.Student?.Email ?? "(unknown)",
                 severityScore = attempt.SeverityScore,
                 severityThreshold = exam.SeverityThreshold,
-                snapshotUrl
+                snapshotUrl,
+                unreadCount
             });
         }
 
         return Json(new { rows });
+    }
+
+    // GET: /Monitor/Messages?attemptId=7&afterId=0
+    [HttpGet]
+    public async Task<IActionResult> Messages(int attemptId, int afterId = 0)
+    {
+        var attempt = await db.Attempts
+            .Include(a => a.Exam)
+            .FirstOrDefaultAsync(a => a.Id == attemptId);
+
+        var teacherId = userManager.GetUserId(User)!;
+        if (attempt?.Exam?.TeacherId != teacherId)
+        {
+            return NotFound();
+        }
+
+        var messages = await db.AttemptMessages
+            .Where(m => m.AttemptId == attemptId && m.Id > afterId)
+            .OrderBy(m => m.SentAt)
+            .ToListAsync();
+
+        var unreadFromStudent = messages.Where(m => !m.FromTeacher && !m.Read).ToList();
+        if (unreadFromStudent.Count > 0)
+        {
+            foreach (var m in unreadFromStudent) m.Read = true;
+            await db.SaveChangesAsync();
+        }
+
+        return Json(messages.Select(m => new
+        {
+            id = m.Id,
+            fromTeacher = m.FromTeacher,
+            text = m.Text,
+            sentAt = m.SentAt
+        }));
+    }
+
+    // POST: /Monitor/SendMessage
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendMessage(int attemptId, string text)
+    {
+        var attempt = await db.Attempts
+            .Include(a => a.Exam)
+            .FirstOrDefaultAsync(a => a.Id == attemptId);
+
+        var teacherId = userManager.GetUserId(User)!;
+        if (attempt?.Exam?.TeacherId != teacherId)
+        {
+            return NotFound();
+        }
+
+        text = (text ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 1000)
+        {
+            return BadRequest();
+        }
+
+        db.AttemptMessages.Add(new AttemptMessage
+        {
+            AttemptId = attemptId,
+            FromTeacher = true,
+            Text = text,
+            SentAt = DateTime.UtcNow,
+            Read = false
+        });
+        await db.SaveChangesAsync();
+
+        return Ok();
     }
 
     private async Task<Exam?> GetOwnedExamAsync(int id)

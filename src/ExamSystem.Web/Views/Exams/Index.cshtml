@@ -52,7 +52,7 @@
                             <tr>
                                 <td class="title-cell">@exam.Title</td>
                                 <td><code>@exam.AccessCode</code></td>
-                                <td>@exam.StartsAt.ToString("MMM d, yyyy h:mm tt")</td>
+                                <td data-utc="@exam.StartsAt.ToString("o")">@exam.StartsAt.ToString("MMM d, yyyy h:mm tt")</td>
                                 <td>@exam.DurationMinutes min</td>
                                 <td>
                                     @if (exam.IsPublished)
@@ -66,36 +66,48 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="row-actions">
-    <a asp-controller="Questions" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-primary">Questions</a>
-    <a asp-controller="Results" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-outline-light">Results</a>
-    <a asp-controller="Enrollment" asp-action="Manage" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">
-        Enrollment
-        @if (exam.EnrollmentRestricted)
-        {
-            <span class="badge-published" style="margin-left: 4px;">On</span>
-        }
-    </a>
-    @if (exam.ProctoringEnabled)
-    {
-        <a asp-controller="Monitor" asp-action="Live" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Monitor</a>
-    }
+                                        <a asp-controller="Questions" asp-action="Index" asp-route-examId="@exam.Id" class="btn btn-sm btn-primary">Questions</a>
 
-    @if (exam.IsPublished)
-    {
-        <form asp-controller="Exams" asp-action="Unpublish" asp-route-id="@exam.Id" method="post">
-            <button type="submit" class="btn btn-sm btn-outline-light">Unpublish</button>
-        </form>
-    }
-    else
-    {
-        <form asp-controller="Exams" asp-action="Publish" asp-route-id="@exam.Id" method="post">
-            <button type="submit" class="btn btn-sm btn-outline-success">Publish</button>
-        </form>
-    }
+                                        @if (exam.IsPublished)
+                                        {
+                                            <form asp-controller="Exams" asp-action="Unpublish" asp-route-id="@exam.Id" method="post">
+                                                <button type="submit" class="btn btn-sm btn-outline-light">Unpublish</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <form asp-controller="Exams" asp-action="Publish" asp-route-id="@exam.Id" method="post">
+                                                <button type="submit" class="btn btn-sm btn-outline-success">Publish</button>
+                                            </form>
+                                        }
 
-    <a asp-controller="Exams" asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Edit</a>
-    <a asp-controller="Exams" asp-action="Delete" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-danger">Delete</a>
-</div>        </td>
+                                        <a asp-controller="Exams" asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-light">Edit</a>
+
+                                        <div class="dropdown">
+                                            <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                                More
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                <li><a class="dropdown-item" asp-controller="Results" asp-action="Index" asp-route-examId="@exam.Id">Results</a></li>
+                                                <li>
+                                                    <a class="dropdown-item" asp-controller="Enrollment" asp-action="Manage" asp-route-id="@exam.Id">
+                                                        Enrollment
+                                                        @if (exam.EnrollmentRestricted)
+                                                        {
+                                                            <span class="badge-published" style="margin-left: 4px;">On</span>
+                                                        }
+                                                    </a>
+                                                </li>
+                                                @if (exam.ProctoringEnabled)
+                                                {
+                                                    <li><a class="dropdown-item" asp-controller="Monitor" asp-action="Live" asp-route-id="@exam.Id">Monitor</a></li>
+                                                }
+                                                <li><hr class="dropdown-divider" /></li>
+                                                <li><a class="dropdown-item text-danger" asp-controller="Exams" asp-action="Delete" asp-route-id="@exam.Id">Delete</a></li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -105,3 +117,7 @@
 
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/localize-dates.js" asp-append-version="true"></script>
+}

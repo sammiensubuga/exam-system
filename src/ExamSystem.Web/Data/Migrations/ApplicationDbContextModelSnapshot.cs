@@ -111,6 +111,38 @@ namespace ExamSystem.Web.Data.Migrations
                     b.ToTable("Attempts");
                 });
 
+            modelBuilder.Entity("ExamSystem.Web.Models.AttemptMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("FromTeacher")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Read")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId", "SentAt");
+
+                    b.ToTable("AttemptMessages");
+                });
+
             modelBuilder.Entity("ExamSystem.Web.Models.Exam", b =>
                 {
                     b.Property<int>("Id")
@@ -578,6 +610,17 @@ namespace ExamSystem.Web.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("ExamSystem.Web.Models.AttemptMessage", b =>
+                {
+                    b.HasOne("ExamSystem.Web.Models.Attempt", "Attempt")
+                        .WithMany("Messages")
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attempt");
+                });
+
             modelBuilder.Entity("ExamSystem.Web.Models.Exam", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "Teacher")
@@ -687,6 +730,8 @@ namespace ExamSystem.Web.Data.Migrations
             modelBuilder.Entity("ExamSystem.Web.Models.Attempt", b =>
                 {
                     b.Navigation("Answers");
+
+                    b.Navigation("Messages");
 
                     b.Navigation("ProctorEvents");
                 });

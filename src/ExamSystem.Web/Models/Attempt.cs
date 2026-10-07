@@ -42,5 +42,7 @@ public class Attempt
     public string? ReviewNote { get; set; }
 
     public ICollection<Answer> Answers { get; set; } = new List<Answer>();
+
+    public ICollection<AttemptMessage> Messages { get; set; } = new List<AttemptMessage>();
     public ICollection<ProctorEvent> ProctorEvents { get; set; } = new List<ProctorEvent>();
 }

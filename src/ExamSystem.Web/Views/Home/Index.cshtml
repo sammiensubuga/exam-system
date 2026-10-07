@@ -1,65 +1,397 @@
-﻿@{
-    ViewData["Title"] = "Home";
+﻿@model ExamSystem.Web.Models.HomeIndexViewModel?
+
+@{
+    ViewData["Title"] = (Model?.Teacher != null || Model?.Student != null) ? "Dashboard" : "Home";
 }
 
-<section class="hero-section">
-    <div class="hero-content">
-        <span class="hero-eyebrow">Exam Integrity Platform</span>
-        <h1 class="hero-title">Exams that stay honest.</h1>
-        <p class="hero-lead">
-            Create, publish, and take exams with a server-side timer, automatic grading,
-            and AI-assisted proctoring, built for integrity from the ground up.
-        </p>
+@if (Model?.Teacher != null)
+{
+    var t = Model.Teacher;
+    <div class="dash-page">
+        <div class="dash-inner">
 
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            <p class="hero-welcome">Welcome back, <strong>@User.Identity!.Name</strong>.</p>
+            <div class="dash-header">
+                <h1><span id="greeting-period">Hello</span>, @t.TeacherName.</h1>
+                <a asp-controller="Exams" asp-action="Create" class="btn btn-primary">New exam</a>
+            </div>
 
-            <div class="hero-actions">
-                @if (User.IsInRole("Teacher"))
+            <div class="dash-stats">
+                <div class="dash-stat">
+                    <span class="dash-stat-value">@t.ExamCount</span>
+                    <span class="dash-stat-label">Exams</span>
+                </div>
+                <div class="dash-stat">
+                    <span class="dash-stat-value">@t.PublishedCount</span>
+                    <span class="dash-stat-label">Published</span>
+                </div>
+                <div class="dash-stat">
+                    <span class="dash-stat-value">@t.AttemptCount</span>
+                    <span class="dash-stat-label">Attempts</span>
+                </div>
+                <div class="dash-stat @(t.NeedsGradingCount > 0 ? "dash-stat-flag" : "")">
+                    <span class="dash-stat-value">@t.NeedsGradingCount</span>
+                    <span class="dash-stat-label">Need grading</span>
+                </div>
+            </div>
+
+            @if (t.AttentionItems.Any())
+            {
+                <div class="dash-section">
+                    <h2>Needs your attention</h2>
+                    <div class="dash-ledger">
+                        @foreach (var item in t.AttentionItems)
+                        {
+                            <div class="dash-ledger-row @(item.IsUrgent ? "dash-ledger-row-urgent" : "")">
+                                <div class="dash-ledger-main">
+                                    <span class="dash-ledger-exam">@item.ExamTitle</span>
+                                    <span class="dash-ledger-msg">@item.Message</span>
+                                </div>
+                                @if (item.AttemptId != null)
+                                {
+                                    <a asp-controller="Results" asp-action="Attempt" asp-route-id="@item.AttemptId" class="dash-ledger-action">Review</a>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Results" asp-action="Index" asp-route-examId="@item.ExamId" class="dash-ledger-action">Review</a>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="dash-section">
+                <h2>Your exams</h2>
+                @if (!t.RecentExams.Any())
                 {
-                    <a asp-controller="Exams" asp-action="Index" class="btn btn-primary btn-lg">Go to My Exams</a>
+                    <p class="dash-empty">You haven't created an exam yet.</p>
                 }
-                else if (User.IsInRole("Student"))
+                else
                 {
-                    <a asp-controller="Attempts" asp-action="Enter" class="btn btn-primary btn-lg">Enter an exam</a>
+                    <div class="dash-ledger">
+                        @foreach (var exam in t.RecentExams)
+                        {
+                            <div class="dash-ledger-row">
+                                <div class="dash-ledger-main">
+                                    <span class="dash-ledger-exam">@exam.Title</span>
+                                    <span class="dash-ledger-msg">
+                                        @exam.AccessCode &nbsp;·&nbsp; @(exam.IsPublished ? "Published" : "Draft")
+                                    </span>
+                                </div>
+                                <a asp-controller="Results" asp-action="Index" asp-route-examId="@exam.Id" class="dash-ledger-action">Results</a>
+                            </div>
+                        }
+                    </div>
+                    <a asp-controller="Exams" asp-action="Index" class="dash-see-all">See all exams</a>
                 }
             </div>
-        }
-        else
-        {
+
+        </div>
+    </div>
+}
+else if (Model?.Student != null)
+{
+    var s = Model.Student;
+    <div class="dash-page">
+        <div class="dash-inner">
+
+            <div class="dash-header">
+                <h1><span id="greeting-period">Hello</span>, @s.StudentName.</h1>
+                <a asp-controller="Attempts" asp-action="Enter" class="btn btn-primary">Enter exam</a>
+            </div>
+
+            <div class="dash-stats">
+                <div class="dash-stat">
+                    <span class="dash-stat-value">@s.AttemptsCount</span>
+                    <span class="dash-stat-label">Attempts</span>
+                </div>
+                <div class="dash-stat">
+                    <span class="dash-stat-value">@s.CompletedCount</span>
+                    <span class="dash-stat-label">Completed</span>
+                </div>
+                <div class="dash-stat @(s.UpcomingExams.Any() ? "dash-stat-flag" : "")">
+                    <span class="dash-stat-value">@s.UpcomingExams.Count</span>
+                    <span class="dash-stat-label">Upcoming</span>
+                </div>
+            </div>
+
+            @if (s.UpcomingExams.Any())
+            {
+                <div class="dash-section">
+                    <h2>Upcoming exams</h2>
+                    <div class="dash-ledger">
+                        @foreach (var u in s.UpcomingExams)
+                        {
+                            <div class="dash-ledger-row">
+                                <div class="dash-ledger-main">
+                                    <span class="dash-ledger-exam">@u.ExamTitle</span>
+                                    <span class="dash-ledger-msg">
+                                        @u.AccessCode &nbsp;·&nbsp; opens @u.StartsAt.ToLocalTime().ToString("MMM d, h:mm tt")
+                                    </span>
+                                </div>
+                                <a asp-controller="Attempts" asp-action="Enter" class="dash-ledger-action">Enter</a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="dash-section">
+                <h2>Results</h2>
+                @if (!s.RecentAttempts.Any())
+                {
+                    <p class="dash-empty">You haven't taken an exam yet. Enter an access code to get started.</p>
+                }
+                else
+                {
+                    <div class="dash-ledger">
+                        @foreach (var a in s.RecentAttempts)
+                        {
+                            <div class="dash-ledger-row">
+                                <div class="dash-ledger-main">
+                                    <span class="dash-ledger-exam">@a.ExamTitle</span>
+                                    <span class="dash-ledger-msg">
+                                        @a.Status
+                                        @if (a.SubmittedAt != null)
+                                        {
+                                            <text>&nbsp;·&nbsp;@a.SubmittedAt.Value.ToString("MMM d, h:mm tt")</text>
+                                        }
+                                    </span>
+                                </div>
+                                @if (a.Score != null)
+                                {
+                                    <a asp-controller="Attempts" asp-action="Result" asp-route-id="@a.AttemptId" class="dash-ledger-score">@a.Score / @a.MaxScore</a>
+                                }
+                                else if (a.Status != "InProgress")
+                                {
+                                    <span class="dash-ledger-msg">Pending release</span>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Attempts" asp-action="Take" asp-route-id="@a.AttemptId" class="dash-ledger-action">Continue</a>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+        </div>
+    </div>
+}
+else
+{
+    <section class="hero-section">
+        <div class="hero-content">
+            <span class="hero-eyebrow">Simply Powerful</span>
+            <h1 class="hero-title">Online Exams</h1>
+            <p class="hero-lead">
+                Easy to set up and built for the classroom. Uexam equips you with all the power
+                and functionality you need to create secure exams for your students, your way.
+            </p>
+
             <div class="hero-actions">
                 <a asp-controller="Account" asp-action="Register" class="btn btn-primary btn-lg">Get started</a>
                 <a asp-controller="Account" asp-action="Login" class="btn btn-outline-light btn-lg">Log in</a>
             </div>
-        }
-    </div>
-</section>
-
-<section class="features-container">
-    <div class="feature-grid">
-        <div class="feature-card">
-            <div class="feature-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
-            </div>
-            <h3>Server-owned timing</h3>
-            <p>The exam clock, score, and auto-submit all live on the server. The browser only reports, never decides.</p>
         </div>
 
-        <div class="feature-card">
-            <div class="feature-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+        <div class="browser-frame">
+            <div class="browser-frame-bar">
+                <span class="browser-dot"></span>
+                <span class="browser-dot"></span>
+                <span class="browser-dot"></span>
             </div>
-            <h3>AI-assisted proctoring</h3>
-            <p>Real-time face detection flags missing faces, extra people, and other integrity events during an attempt.</p>
+            <img src="~/images/monitoring-screenshot.png" alt="Live monitoring view showing a student's webcam tile and severity score" class="browser-frame-img" />
+            <div class="browser-frame-badge">
+                <span class="marketing-clock-label">Server clock</span>
+                <span id="demo-clock" class="marketing-clock-value">45:00</span>
+            </div>
         </div>
+    </section>
 
-        <div class="feature-card">
-            <div class="feature-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+    <section id="how-it-works" class="how-it-works-section">
+        <div class="how-it-works-inner">
+            <h2>How it works</h2>
+            <div class="steps-grid">
+                <div class="step-card">
+                    <span class="step-number">1</span>
+                    <h3>Create your exam</h3>
+                    <p>Add questions, set the schedule, and publish. You get an access code the moment it's live.</p>
+                </div>
+                <div class="step-card">
+                    <span class="step-number">2</span>
+                    <h3>Share the code</h3>
+                    <p>Students create a free account and enter the code. You never create or manage accounts for them.</p>
+                </div>
+                <div class="step-card">
+                    <span class="step-number">3</span>
+                    <h3>Review and release</h3>
+                    <p>Objective questions are already graded. Mark the short answers, then release results on your schedule.</p>
+                </div>
             </div>
-            <h3>Auto-grading</h3>
-            <p>Multiple-choice and true/false questions are graded instantly, with results released on the teacher's schedule.</p>
         </div>
-    </div>
-</section>
+    </section>
+
+    <section id="features" class="features-container">
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
+                </div>
+                <h3>Server-owned timing</h3>
+                <p>The exam clock, score, and auto-submit all live on the server. The browser only reports, never decides.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                </div>
+                <h3>AI-assisted proctoring</h3>
+                <p>Real-time face detection flags missing faces, extra people, and other integrity events during an attempt.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                </div>
+                <h3>Auto-grading</h3>
+                <p>Multiple-choice and true/false questions are graded instantly, with results released on the teacher's schedule.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M8 2v4M16 2v4M3 10h18"></path></svg>
+                </div>
+                <h3>Scheduled windows</h3>
+                <p>Set when an exam opens and closes. Publish it ahead of time and it opens itself, no one has to be online to start it.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                </div>
+                <h3>Restricted enrollment</h3>
+                <p>Lock an exam to a specific class list — by email, registration number, or a CSV upload — so only enrolled students can get in.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path></svg>
+                </div>
+                <h3>Short-answer grading</h3>
+                <p>Objective questions mark themselves. Short answers wait in one place for you to grade, with a running tally as you go.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="highlight-section">
+        <div class="highlight-inner">
+            <div class="highlight-row">
+                <div class="highlight-text">
+                    <h2>A proctoring log you can actually check</h2>
+                    <p>
+                        Every flag — a missing face, a second person, a tab switch — is saved with
+                        a timestamp and a photo. Nothing gets decided on a guess, and nothing gets
+                        decided without something to point to afterward.
+                    </p>
+                </div>
+                <div class="highlight-visual">
+                    <div class="browser-frame browser-frame-small">
+                        <div class="browser-frame-bar">
+                            <span class="browser-dot"></span>
+                            <span class="browser-dot"></span>
+                            <span class="browser-dot"></span>
+                        </div>
+                        <img src="~/images/attempt-screenshot.png" alt="Proctoring event log showing NoFace and TabSwitch flags with timestamps and photos" class="browser-frame-img" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="highlight-row highlight-row-reverse">
+                <div class="highlight-text">
+                    <h2>A reversible decision, not a final one</h2>
+                    <p>
+                        If an attempt gets auto-submitted by the proctoring system, a teacher can
+                        review the evidence and reverse it — with a note attached explaining why.
+                        The log itself is never touched.
+                    </p>
+                </div>
+                <div class="highlight-visual">
+                    <div class="mini-card">
+                        <span class="mini-card-label">Status</span>
+                        <span class="mini-card-value">Reversed</span>
+                        <span class="mini-card-note">"Reviewed photos — lighting issue, not a flag."</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="usecases-section">
+        <div class="usecases-inner">
+            <h2>A few ways to use it</h2>
+            <div class="usecases-grid">
+                <div class="usecase-card">
+                    <h3>Timed exams</h3>
+                    <p>Server-owned clock and proctoring, for anything with real stakes.</p>
+                </div>
+                <div class="usecase-card">
+                    <h3>Quick quizzes</h3>
+                    <p>Multiple-choice, no proctoring needed — marked the moment it's submitted.</p>
+                </div>
+                <div class="usecase-card">
+                    <h3>Short-answer assignments</h3>
+                    <p>Give students a clean place to write, review and grade it in one view after.</p>
+                </div>
+                <div class="usecase-card">
+                    <h3>Restricted class tests</h3>
+                    <p>Upload a class list and only those students can get in with the code.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="faq" class="faq-section">
+        <div class="faq-inner">
+            <h2>Frequently asked questions</h2>
+
+            <details class="faq-item">
+                <summary>Do students need an account?</summary>
+                <p>Yes — students create their own free account and enter your exam's access code. You don't create or manage accounts for them.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>Is proctoring required for every exam?</summary>
+                <p>No. Proctoring is a toggle you set per exam when creating it. An unproctored exam has no camera involved at all.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>What happens if a student is flagged by proctoring?</summary>
+                <p>Each flagged event is logged with a timestamp and a photo. If an attempt crosses the severity threshold you set, it's auto-submitted — but you can review the evidence and reverse that decision, with a note attached.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>Can I restrict who can take an exam?</summary>
+                <p>Yes. Turn on enrollment restriction and paste a list of emails or registration numbers, or upload a class list as a CSV. Only students on that list can get in, even with the correct code.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>When do students see their scores?</summary>
+                <p>Only once you release results for that exam. Until then, a completed attempt just shows as "pending release" on the student's side.</p>
+            </details>
+        </div>
+    </section>
+
+    <section class="cta-band">
+        <div class="cta-band-inner">
+            <h2>Set up your first exam in minutes</h2>
+            <ul class="cta-band-list">
+                <li>No student accounts to create or manage</li>
+                <li>No software to install — runs in the browser</li>
+                <li>An access code is all a student needs</li>
+            </ul>
+            <a asp-controller="Account" asp-action="Register" class="btn btn-primary btn-lg">Get started</a>
+        </div>
+    </section>
+}

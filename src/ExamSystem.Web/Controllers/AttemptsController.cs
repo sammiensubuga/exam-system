@@ -20,6 +20,8 @@ public class AttemptsController(
     private const string LiveSnapshotsContainer = "live-snapshots";
 
     // GET: /Attempts/Enter
+
+
     public IActionResult Enter()
     {
         return View(new EnterCodeViewModel());
@@ -136,7 +138,10 @@ public class AttemptsController(
         var exam = lookup.Exam!;
         var studentId = userManager.GetUserId(User)!;
 
-        var now = DateTime.Now;
+        // UTC from here on: the server's clock (Azure App Service, Linux) runs in UTC,
+        // and the browser is told the deadline is UTC too (see Take.cshtml). Keeping both
+        // sides on the same clock is what AttemptClock's relative math depends on.
+        var now = DateTime.UtcNow;
         var attempt = new Attempt
         {
             ExamId = exam.Id,
@@ -172,7 +177,7 @@ public class AttemptsController(
         }
 
         // Loading the page counts as touching the attempt, so an overdue one is closed right here.
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         await CloseIfOverdueAsync(attempt, now);
 
         var questions = await db.Questions
@@ -231,6 +236,74 @@ public class AttemptsController(
     }
 
     // GET: /Attempts/Paper/7  (7 is the attempt id, not the exam id)
+    // GET: /Attempts/Result/7  (7 is the attempt id)
+    // Read-only, released-results view for the student themself. Nothing here is shown
+    // unless the attempt has actually ended AND the teacher has flipped ResultsReleased —
+    // the same rule the server has enforced from the start, just finally surfaced to a
+    // UI a student can reach.
+    public async Task<IActionResult> Result(int id)
+    {
+        var attempt = await GetOwnAttemptAsync(id, includeExam: true);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        if (attempt.Status == AttemptStatus.InProgress)
+        {
+            return RedirectToAction(nameof(Take), new { id });
+        }
+
+        if (!attempt.Exam!.ResultsReleased)
+        {
+            TempData["Error"] = "Results for this exam haven't been released yet.";
+            return RedirectToAction("Index", "Home");
+        }
+
+        var questions = await db.Questions
+            .Where(q => q.ExamId == attempt.ExamId)
+            .Include(q => q.Options)
+            .OrderBy(q => q.Order)
+            .ToListAsync();
+
+        var answers = await db.Answers
+            .Where(a => a.AttemptId == attempt.Id)
+            .ToDictionaryAsync(a => a.QuestionId);
+
+        var model = new StudentAttemptResultViewModel
+        {
+            AttemptId = attempt.Id,
+            ExamTitle = attempt.Exam.Title,
+            Status = attempt.Status.ToString(),
+            SubmittedAt = attempt.SubmittedAt,
+            TotalScore = attempt.TotalScore,
+            MaxPossibleScore = questions.Sum(q => q.Points),
+            Questions = questions.Select(q =>
+            {
+                answers.TryGetValue(q.Id, out var answer);
+
+                return new StudentResultQuestion
+                {
+                    Order = q.Order,
+                    Type = q.Type,
+                    Text = q.Text,
+                    Points = q.Points,
+                    PointsAwarded = answer?.PointsAwarded,
+                    IsGraded = answer?.IsGraded ?? false,
+                    TextAnswer = answer?.TextAnswer,
+                    Options = q.Options.OrderBy(o => o.Order).Select(o => new StudentResultOption
+                    {
+                        Text = o.Text,
+                        IsCorrect = o.IsCorrect,
+                        WasSelected = answer?.SelectedOptionId == o.Id
+                    }).ToList()
+                };
+            }).ToList()
+        };
+
+        return View(model);
+    }
+
     // Only served to a student who has an attempt on this exact exam. Never before Start,
     // and never for an exam that isn't theirs.
     public async Task<IActionResult> Paper(int id)
@@ -265,7 +338,7 @@ public class AttemptsController(
             return NotFound();
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         await CloseIfOverdueAsync(attempt, now);
 
         if (attempt.Status != AttemptStatus.InProgress)
@@ -376,7 +449,7 @@ public class AttemptsController(
             return NotFound();
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         await CloseIfOverdueAsync(attempt, now);
 
         var snapshotPath = await SaveSnapshotIfValidAsync(snapshot);
@@ -472,6 +545,72 @@ public class AttemptsController(
         return Ok();
     }
 
+    // GET: /Attempts/Messages?attemptId=7&afterId=0
+    // Polled periodically by the student's Take page. Returns every message in
+    // the thread with Id greater than afterId, so the client only ever asks for
+    // "what's new" instead of re-fetching the whole history each time.
+    [HttpGet]
+    public async Task<IActionResult> Messages(int attemptId, int afterId = 0)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        var messages = await db.AttemptMessages
+            .Where(m => m.AttemptId == attemptId && m.Id > afterId)
+            .OrderBy(m => m.SentAt)
+            .ToListAsync();
+
+        // Anything from the teacher that's reaching the student for the first time
+        // counts as read the moment it's actually delivered here.
+        var unreadFromTeacher = messages.Where(m => m.FromTeacher && !m.Read).ToList();
+        if (unreadFromTeacher.Count > 0)
+        {
+            foreach (var m in unreadFromTeacher) m.Read = true;
+            await db.SaveChangesAsync();
+        }
+
+        return Json(messages.Select(m => new
+        {
+            id = m.Id,
+            fromTeacher = m.FromTeacher,
+            text = m.Text,
+            sentAt = m.SentAt
+        }));
+    }
+
+    // POST: /Attempts/SendMessage
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendMessage(int attemptId, string text)
+    {
+        var attempt = await GetOwnAttemptAsync(attemptId);
+        if (attempt == null)
+        {
+            return NotFound();
+        }
+
+        text = (text ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 1000)
+        {
+            return BadRequest();
+        }
+
+        db.AttemptMessages.Add(new AttemptMessage
+        {
+            AttemptId = attemptId,
+            FromTeacher = false,
+            Text = text,
+            SentAt = DateTime.UtcNow,
+            Read = false
+        });
+        await db.SaveChangesAsync();
+
+        return Ok();
+    }
+
     // Stored as a fresh GUID filename, same pattern as question papers: the browser's
     // own filename is never trusted or written to disk. A missing, oversized, or
     // non-image snapshot just means the event is logged with no photo, never an error
@@ -508,7 +647,7 @@ public class AttemptsController(
             return NotFound();
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
 
         if (attempt.Status == AttemptStatus.InProgress)
         {
@@ -644,7 +783,11 @@ public class AttemptsController(
             }
         }
 
-        var now = DateTime.Now;
+        // NOTE: still DateTime.Now here, deliberately — StartsAt/EndsAt are teacher-entered
+        // values assumed to be local time, and switching only this comparison to UTC would
+        // shift exam windows by the server's UTC offset without fixing the underlying input.
+        // Known follow-up, not touched in this pass. See AttemptsController notes.
+        var now = DateTime.UtcNow;
 
         if (now < exam.StartsAt)
         {

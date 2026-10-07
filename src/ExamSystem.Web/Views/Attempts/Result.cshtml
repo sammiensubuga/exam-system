@@ -1,0 +1,76 @@
+﻿@model ExamSystem.Web.Models.StudentAttemptResultViewModel
+
+@{
+    ViewData["Title"] = "Your Result";
+    var pct = Model.MaxPossibleScore > 0 ? (int)Math.Round(100.0 * Model.TotalScore / Model.MaxPossibleScore) : 0;
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>@Model.ExamTitle</h1>
+                <p class="page-subtitle">
+                    @Model.Status
+                    @if (Model.SubmittedAt != null)
+                    {
+                        <text>&middot; submitted @Model.SubmittedAt.Value.ToString("MMM d, h:mm tt")</text>
+                    }
+                </p>
+            </div>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to dashboard</a>
+        </div>
+
+        <div class="score-summary">
+            <div class="score-summary-main">
+                <span class="score-summary-value">@Model.TotalScore / @Model.MaxPossibleScore</span>
+                <span class="score-summary-pct">@pct%</span>
+            </div>
+        </div>
+
+        @foreach (var q in Model.Questions)
+        {
+            <div class="question-card">
+                <div class="question-card-head">
+                    <div>
+                        <span class="question-number">Q@(q.Order)</span>
+                        <span class="question-points">
+                            @(q.IsGraded ? $"{q.PointsAwarded} / {q.Points} pts" : $"ungraded / {q.Points} pts")
+                        </span>
+                    </div>
+                </div>
+
+                <p class="question-text">@q.Text</p>
+
+                @if (q.Type == ExamSystem.Web.Models.QuestionType.ShortAnswer)
+                {
+                    <div class="short-answer-box">
+                        @(string.IsNullOrWhiteSpace(q.TextAnswer) ? "(no answer given)" : q.TextAnswer)
+                    </div>
+                }
+                else
+                {
+                    <ul class="option-list">
+                        @foreach (var o in q.Options)
+                        {
+                            var cls = o.IsCorrect ? "option-correct" : (o.WasSelected ? "option-wrong-selected" : "");
+                            <li class="@cls">
+                                @o.Text
+                                @if (o.WasSelected)
+                                {
+                                    <span class="option-tag">Your answer</span>
+                                }
+                                else if (o.IsCorrect)
+                                {
+                                    <span class="option-tag">Correct</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+    </div>
+</div>

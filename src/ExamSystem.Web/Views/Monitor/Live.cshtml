@@ -22,11 +22,28 @@
     </div>
 </div>
 
+<div id="monitor-chat-panel" class="chat-panel monitor-chat-panel" style="display:none;">
+    <div class="chat-panel-head">
+        <span id="monitor-chat-name">Messages</span>
+        <button type="button" id="monitor-chat-close" class="chat-close-btn">&times;</button>
+    </div>
+    <div id="monitor-chat-messages" class="chat-messages"></div>
+    <form id="monitor-chat-form" class="chat-form">
+        <input type="text" id="monitor-chat-input" class="chat-input" placeholder="Type a message..." maxlength="1000" />
+        <button type="submit" class="btn btn-sm btn-primary">Send</button>
+    </form>
+</div>
+
 @section Scripts {
     <script>
         const examId = @Html.Raw(examId);
         const grid = document.getElementById('monitor-grid');
         const status = document.getElementById('monitor-status');
+
+        function getToken() {
+            var el = document.querySelector('input[name="__RequestVerificationToken"]');
+            return el ? el.value : null;
+        }
 
         function tileHtml(row) {
             const name = row.studentName || row.studentEmail;
@@ -39,6 +56,10 @@
                 : 0;
             const severityClass = pct >= 75 ? 'severity-high' : pct >= 40 ? 'severity-mid' : 'severity-low';
 
+            const badge = row.unreadCount > 0
+                ? `<span class="chat-unread-badge">${row.unreadCount}</span>`
+                : '';
+
             return `
                 <div class="monitor-tile">
                     ${img}
@@ -46,6 +67,9 @@
                         <span class="monitor-tile-name">${name}</span>
                         <span class="monitor-tile-severity ${severityClass}">${row.severityScore}/${row.severityThreshold}</span>
                     </div>
+                    <button type="button" class="monitor-chat-btn" data-attempt-id="${row.attemptId}" data-name="${name}">
+                        Message ${badge}
+                    </button>
                 </div>
             `;
         }
@@ -65,6 +89,12 @@
 
                 status.style.display = 'none';
                 grid.innerHTML = data.rows.map(tileHtml).join('');
+
+                grid.querySelectorAll('.monitor-chat-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        openChat(btn.dataset.attemptId, btn.dataset.name);
+                    });
+                });
             } catch (err) {
                 status.textContent = 'Couldn\'t refresh — retrying…';
                 status.style.display = 'block';
@@ -73,5 +103,88 @@
 
         refresh();
         setInterval(refresh, 5000);
+
+        // ---- Chat ----
+        const chatPanel = document.getElementById('monitor-chat-panel');
+        const chatName = document.getElementById('monitor-chat-name');
+        const chatClose = document.getElementById('monitor-chat-close');
+        const chatMessages = document.getElementById('monitor-chat-messages');
+        const chatForm = document.getElementById('monitor-chat-form');
+        const chatInput = document.getElementById('monitor-chat-input');
+
+        var activeAttemptId = null;
+        var chatLastId = 0;
+        var chatPollHandle = null;
+
+           function renderChatMessage(m) {
+            var row = document.createElement('div');
+            // On the teacher's own screen, "self" (fromTeacher) should read like a
+            // sent message — right-aligned, blue — same visual grammar as the
+            // student's side where "self" means the opposite flag.
+            row.className = 'chat-message ' + (m.fromTeacher ? 'chat-message-student' : 'chat-message-teacher');
+            row.textContent = m.text;
+            chatMessages.appendChild(row);
+        }
+
+        async function pollChat() {
+            if (!activeAttemptId) return;
+            try {
+                var res = await fetch(`/Monitor/Messages?attemptId=${activeAttemptId}&afterId=${chatLastId}`);
+                if (!res.ok) return;
+                var data = await res.json();
+                if (data.length === 0) return;
+                data.forEach(function (m) {
+                    renderChatMessage(m);
+                    chatLastId = m.id;
+                });
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } catch (err) { }
+        }
+
+        function openChat(attemptId, name) {
+            activeAttemptId = attemptId;
+            chatLastId = 0;
+            chatName.textContent = name;
+            chatMessages.innerHTML = '';
+            chatPanel.style.display = 'flex';
+            document.body.classList.add('monitor-chat-open');
+            pollChat();
+            if (chatPollHandle) clearInterval(chatPollHandle);
+            chatPollHandle = setInterval(pollChat, 4000);
+        }
+
+        chatClose.addEventListener('click', function () {
+            chatPanel.style.display = 'none';
+            document.body.classList.remove('monitor-chat-open');
+            activeAttemptId = null;
+            if (chatPollHandle) clearInterval(chatPollHandle);
+        });
+
+        chatClose.addEventListener('click', function () {
+            chatPanel.style.display = 'none';
+            activeAttemptId = null;
+            if (chatPollHandle) clearInterval(chatPollHandle);
+        });
+
+        chatForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (!activeAttemptId) return;
+            var text = chatInput.value.trim();
+            var token = getToken();
+            if (!text || !token) return;
+
+            chatInput.value = '';
+            try {
+                await fetch('/Monitor/SendMessage', {
+                    method: 'POST',
+                    headers: {
+                        'RequestVerificationToken': token,
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: 'attemptId=' + encodeURIComponent(activeAttemptId) + '&text=' + encodeURIComponent(text)
+                });
+                pollChat();
+            } catch (err) { }
+        });
     </script>
 }

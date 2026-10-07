@@ -97,7 +97,7 @@
 </div>
 
 <input type="hidden" id="attempt-id" value="@Model.AttemptId" />
-<input type="hidden" id="deadline-at" value="@Model.DeadlineAt.ToString("O")" />
+<input type="hidden" id="deadline-at" value="@DateTime.SpecifyKind(Model.DeadlineAt, DateTimeKind.Utc).ToString("o")" />
 <input type="hidden" id="attempt-status" value="@Model.Status" />
 
 @if (Model.ProctoringEnabled)
@@ -105,6 +105,27 @@
     <div class="proctor-widget">
         <video id="proctor-video" autoplay muted playsinline></video>
         <div id="proctor-status" class="proctor-status">Starting camera...</div>
+    </div>
+}
+
+@if (Model.Status == "InProgress")
+{
+    <div class="chat-widget">
+        <button type="button" id="chat-toggle" class="chat-toggle-btn">
+            Message teacher
+            <span id="chat-unread-badge" class="chat-unread-badge" style="display:none;">0</span>
+        </button>
+        <div id="chat-panel" class="chat-panel" style="display:none;">
+            <div class="chat-panel-head">
+                <span>Messages</span>
+                <button type="button" id="chat-close" class="chat-close-btn">&times;</button>
+            </div>
+            <div id="chat-messages" class="chat-messages"></div>
+            <form id="chat-form" class="chat-form">
+                <input type="text" id="chat-input" class="chat-input" placeholder="Type a message..." maxlength="1000" />
+                <button type="submit" class="btn btn-sm btn-primary">Send</button>
+            </form>
+        </div>
     </div>
 }
 
