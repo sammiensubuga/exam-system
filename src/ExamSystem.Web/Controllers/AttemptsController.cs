@@ -167,6 +167,46 @@ public class AttemptsController(
         return RedirectToAction(nameof(Take), new { id = attempt.Id });
     }
 
+    // GET: /Attempts/Results
+    // Every attempt this student has, with a score shown only where the teacher
+    // has actually released results for that exam — same rule the Result detail
+    // page and the dashboard both already enforce.
+    public async Task<IActionResult> Results()
+    {
+        var studentId = userManager.GetUserId(User)!;
+
+        var attempts = await db.Attempts
+            .Where(a => a.StudentId == studentId)
+            .Include(a => a.Exam)
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .ToListAsync();
+
+        var examIds = attempts.Select(a => a.ExamId).Distinct().ToList();
+        var maxByExam = await db.Questions
+            .Where(q => examIds.Contains(q.ExamId))
+            .GroupBy(q => q.ExamId)
+            .Select(g => new { ExamId = g.Key, Max = g.Sum(q => q.Points) })
+            .ToDictionaryAsync(x => x.ExamId, x => x.Max);
+
+        var rows = attempts.Select(a =>
+        {
+            maxByExam.TryGetValue(a.ExamId, out var max);
+
+            return new StudentAttemptRow
+            {
+                AttemptId = a.Id,
+                ExamTitle = a.Exam!.Title,
+                Status = a.Status.ToString(),
+                SubmittedAt = a.SubmittedAt,
+                Score = (a.Status != AttemptStatus.InProgress && a.Exam.ResultsReleased) ? a.TotalScore : null,
+                MaxScore = max
+            };
+        }).ToList();
+
+        return View(rows);
+    }
+
+
     // GET: /Attempts/Take/7
     public async Task<IActionResult> Take(int id)
     {
@@ -783,15 +823,15 @@ public class AttemptsController(
             }
         }
 
-        // NOTE: still DateTime.Now here, deliberately — StartsAt/EndsAt are teacher-entered
-        // values assumed to be local time, and switching only this comparison to UTC would
-        // shift exam windows by the server's UTC offset without fixing the underlying input.
-        // Known follow-up, not touched in this pass. See AttemptsController notes.
+        // StartsAt/EndsAt are now genuinely UTC in the database (ExamsController's
+        // ResolveUtc converts the teacher's local input on save), so comparing
+        // against UtcNow here is correct — same fix already applied to the
+        // attempt-lifecycle clock (StartedAt/DeadlineAt) earlier.
         var now = DateTime.UtcNow;
 
         if (now < exam.StartsAt)
         {
-            return new Lookup(exam, null, $"This exam opens on {exam.StartsAt:MMM d, yyyy h:mm tt}.");
+            return new Lookup(exam, null, $"This exam opens on {exam.StartsAt:MMM d, yyyy h:mm tt} UTC.");
         }
 
         if (now > exam.EndsAt)
@@ -799,6 +839,8 @@ public class AttemptsController(
             return new Lookup(exam, null, "This exam has closed.");
         }
 
+
+        // Exam exists, student is enrolled, and we're inside the scheduled window.
         return new Lookup(exam, null, null);
     }
 

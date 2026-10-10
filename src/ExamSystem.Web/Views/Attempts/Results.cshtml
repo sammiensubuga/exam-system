@@ -1,0 +1,76 @@
+﻿@model List<ExamSystem.Web.Models.StudentAttemptRow>
+
+@{
+    ViewData["Title"] = "My Results";
+}
+
+<div class="app-page">
+    <div class="app-page-inner">
+
+        <div class="page-header">
+            <div>
+                <h1>My Results</h1>
+                <p class="page-subtitle">Every exam you've taken.</p>
+            </div>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-outline-light btn-sm">&larr; Back to dashboard</a>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="empty-state">
+                <p class="mb-0">You haven't taken an exam yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table exam-table">
+                    <thead>
+                        <tr>
+                            <th>Exam</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th>Score</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model)
+                        {
+                            <tr>
+                                <td class="title-cell">@a.ExamTitle</td>
+                                <td>@a.Status</td>
+                                <td>@(a.SubmittedAt?.ToString("MMM d, yyyy h:mm tt") ?? "—")</td>
+                                <td>
+                                    @if (a.Score != null)
+                                    {
+                                        <strong>@a.Score / @a.MaxScore</strong>
+                                    }
+                                    else if (a.Status != "InProgress")
+                                    {
+                                        <span class="text-muted">Pending release</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">In progress</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (a.Score != null)
+                                    {
+                                        <a asp-controller="Attempts" asp-action="Result" asp-route-id="@a.AttemptId" class="btn btn-sm btn-primary">View</a>
+                                    }
+                                    else if (a.Status == "InProgress")
+                                    {
+                                        <a asp-controller="Attempts" asp-action="Take" asp-route-id="@a.AttemptId" class="btn btn-sm btn-outline-light">Continue</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+    </div>
+</div>

@@ -28,10 +28,13 @@
                             </li>
                         }
 
-                        @if (User.IsInRole("Student"))
+                                              @if (User.IsInRole("Student"))
                         {
                             <li class="nav-item">
                                 <a class="nav-link" asp-area="" asp-controller="Attempts" asp-action="Enter">Enter exam</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" asp-area="" asp-controller="Attempts" asp-action="Results">My Results</a>
                             </li>
                         }
 

@@ -2198,3 +2198,12 @@ body.monitor-chat-open .app-page {
         opacity: 0.6;
     }
 }
+
+.usecase-card-img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    display: block;
+}
