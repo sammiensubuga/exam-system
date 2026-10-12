@@ -6,11 +6,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - run: dotnet build src/ExamSystem.sln --configuration Release
-      # The test project is not in ExamSystem.sln, so point dotnet test at it directly.
-      - run: dotnet test src/ExamSystem.Tests/ExamSystem.Tests.csproj --configuration Release
+      # Runs ExamSystem.Tests (unit) and ExamSystem.IntegrationTests (real app + throwaway
+      # SQL Server started by Testcontainers; the ubuntu runner has Docker).
+      - run: dotnet test src/ExamSystem.sln --configuration Release --no-build --logger "console;verbosity=normal"
