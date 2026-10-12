@@ -12,3 +12,5 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build src/ExamSystem.sln --configuration Release
+      # The test project is not in ExamSystem.sln, so point dotnet test at it directly.
+      - run: dotnet test src/ExamSystem.Tests/ExamSystem.Tests.csproj --configuration Release
